@@ -1,7 +1,8 @@
 /**
  * Paquets .zip d'échange entre appareils (lot 4, CONCEPTION §A.4-4 et §A.6 quinquies).
  *
- * Contenu, dans cet ordre (l'import lit le paquet en continu, sans le charger en mémoire) :
+ * Contenu, dans cet ordre (l'import lit chaque fichier à part, d'après le répertoire central du zip,
+ * sans charger le paquet en mémoire) :
  *   manifeste.json            projet, sens, auteur, date
  *   donnees.json              niveaux, plans, locaux, repères (+ photos pour un retour de terrain)
  *   plans/{id}.pdf            plan courant de chaque niveau
@@ -13,7 +14,7 @@
  * Le paquet est écrit au fil de l'eau dans le stockage interne du navigateur, puis proposé
  * au téléchargement ou au partage : 300 photos (environ 400 Mo) ne passent jamais en mémoire.
  */
-import { Unzip, UnzipInflate, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
+import { inflateSync, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import { dateLocale } from '../domaine/nommage';
 import type { DonneesProjet } from '../domaine/fusion';
 import type { Photo, Projet } from '../domaine/types';
@@ -186,49 +187,123 @@ async function construirePaquet(
   }
 }
 
+/** Une entrée du paquet, d'après le répertoire central du zip. */
+interface EntreeZip {
+  nom: string;
+  methode: number;
+  taille: number;
+  tailleCompressee: number;
+  decalage: number;
+}
+
+async function octets(paquet: Blob, debut: number, fin: number) {
+  return new Uint8Array(await paquet.slice(debut, fin).arrayBuffer());
+}
+
 /**
- * Lit le paquet en continu et appelle surFichier pour chaque fichier, une fois complet.
- * surFichier peut renvoyer false pour arrêter la lecture.
+ * Lit le répertoire central du zip (à la fin du fichier) : la liste des fichiers avec leur
+ * taille et leur position. On ne lit donc jamais le contenu d'une photo pour trouver le
+ * fichier suivant : une photo dont les octets ressemblent par hasard à un en-tête de zip
+ * (« PK\x03\x04 ») ne peut plus dérégler la lecture, comme le faisait la lecture en continu.
+ */
+async function repertoireCentral(paquet: Blob): Promise<EntreeZip[]> {
+  const pasUnZip = () => new Error("Ce fichier n'est pas un paquet .zip valide (fichier incomplet ou abîmé ?).");
+  const t = paquet.size;
+  const finDebut = Math.max(0, t - 22 - 65535);
+  const fin = await octets(paquet, finDebut, t);
+  const vf = new DataView(fin.buffer);
+  let eocd = -1;
+  for (let i = fin.length - 22; i >= 0; i--) {
+    if (vf.getUint32(i, true) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw pasUnZip();
+  let nb = vf.getUint16(eocd + 10, true);
+  let tailleRep = vf.getUint32(eocd + 12, true);
+  let debutRep = vf.getUint32(eocd + 16, true);
+  // Zip64 (paquet de plus de 4 Go ou de plus de 65 535 fichiers).
+  if (eocd >= 20 && vf.getUint32(eocd - 20, true) === 0x07064b50) {
+    const pos64 = Number(vf.getBigUint64(eocd - 20 + 8, true));
+    const e64 = await octets(paquet, pos64, pos64 + 56);
+    const v64 = new DataView(e64.buffer);
+    if (v64.getUint32(0, true) !== 0x06064b50) throw pasUnZip();
+    nb = Number(v64.getBigUint64(32, true));
+    tailleRep = Number(v64.getBigUint64(40, true));
+    debutRep = Number(v64.getBigUint64(48, true));
+  }
+  if (debutRep + tailleRep > t) throw pasUnZip();
+  const rep = await octets(paquet, debutRep, debutRep + tailleRep);
+  const v = new DataView(rep.buffer);
+  const decodeur = new TextDecoder();
+  const entrees: EntreeZip[] = [];
+  let i = 0;
+  for (let n = 0; n < nb; n++) {
+    if (i + 46 > rep.length || v.getUint32(i, true) !== 0x02014b50) throw pasUnZip();
+    const methode = v.getUint16(i + 10, true);
+    let tailleCompressee = v.getUint32(i + 20, true);
+    let taille = v.getUint32(i + 24, true);
+    const lNom = v.getUint16(i + 28, true);
+    const lExtra = v.getUint16(i + 30, true);
+    const lComm = v.getUint16(i + 32, true);
+    let decalage = v.getUint32(i + 42, true);
+    const nom = decodeur.decode(rep.subarray(i + 46, i + 46 + lNom));
+    // Champ supplémentaire zip64 : les valeurs à 0xFFFFFFFF y sont données sur 8 octets.
+    let x = i + 46 + lNom;
+    const finExtra = x + lExtra;
+    while (x + 4 <= finExtra) {
+      const id = v.getUint16(x, true);
+      const l = v.getUint16(x + 2, true);
+      if (id === 0x0001) {
+        let k = x + 4;
+        if (taille === 0xffffffff) (taille = Number(v.getBigUint64(k, true))), (k += 8);
+        if (tailleCompressee === 0xffffffff) (tailleCompressee = Number(v.getBigUint64(k, true))), (k += 8);
+        if (decalage === 0xffffffff) decalage = Number(v.getBigUint64(k, true));
+      }
+      x += 4 + l;
+    }
+    entrees.push({ nom, methode, taille, tailleCompressee, decalage });
+    i = finExtra + lComm;
+  }
+  return entrees;
+}
+
+/** Contenu d'une entrée du paquet (lu à part, sans charger le reste du fichier). */
+async function lireEntree(paquet: Blob, e: EntreeZip): Promise<Blob> {
+  const entete = await octets(paquet, e.decalage, e.decalage + 30);
+  const v = new DataView(entete.buffer);
+  if (entete.length < 30 || v.getUint32(0, true) !== 0x04034b50) {
+    throw new Error(`Paquet abîmé : en-tête introuvable pour « ${e.nom} ».`);
+  }
+  const debut = e.decalage + 30 + v.getUint16(26, true) + v.getUint16(28, true);
+  const donnees = paquet.slice(debut, debut + e.tailleCompressee);
+  if (donnees.size !== e.tailleCompressee) throw new Error(`Paquet incomplet : « ${e.nom} » est tronqué.`);
+  if (e.methode === 0) return donnees;
+  if (e.methode === 8) return new Blob([inflateSync(new Uint8Array(await donnees.arrayBuffer())) as Uint8Array<ArrayBuffer>]);
+  throw new Error(`Paquet illisible : « ${e.nom} » utilise une compression inconnue (${e.methode}).`);
+}
+
+/**
+ * Parcourt les fichiers du paquet, dans l'ordre où ils ont été écrits, et appelle surFichier
+ * pour chacun. surNom permet d'ignorer un fichier sans le lire ; surFichier peut renvoyer
+ * false pour arrêter la lecture.
  */
 async function parcourir(
   paquet: Blob,
   surFichier: (nom: string, contenu: Blob) => Promise<boolean | void> | boolean | void,
   surNom?: (nom: string) => boolean,
 ) {
-  // finLecture : un fichier non voulu a commencé (surNom) ; les fichiers déjà complets sont
-  // tout de même traités avant d'arrêter. arret : surFichier a demandé l'arrêt immédiat.
-  let finLecture = false;
-  let arret = false;
-  let erreur: unknown = null;
-  const termines: Array<{ nom: string; contenu: Blob }> = [];
-  const unzip = new Unzip((f) => {
-    if (finLecture || (surNom && !surNom(f.name))) {
-      finLecture = true;
-      return;
+  for (const e of await repertoireCentral(paquet)) {
+    if (e.nom.endsWith('/')) continue;
+    if (surNom && !surNom(e.nom)) continue;
+    let contenu: Blob;
+    try {
+      contenu = await lireEntree(paquet, e);
+    } catch (err) {
+      throw new Error(`Lecture de « ${e.nom} » impossible : ${err instanceof Error ? err.message : String(err)}`);
     }
-    const morceaux: Uint8Array[] = [];
-    f.ondata = (e, d, final) => {
-      if (e) erreur = e;
-      morceaux.push(d);
-      if (final) termines.push({ nom: f.name, contenu: new Blob(morceaux as Uint8Array<ArrayBuffer>[]) });
-    };
-    f.start();
-  });
-  unzip.register(UnzipInflate);
-  const lecteur = paquet.stream().getReader();
-  try {
-    for (;;) {
-      const { done, value } = await lecteur.read();
-      unzip.push(value ?? new Uint8Array(0), done);
-      if (erreur) throw erreur;
-      while (termines.length && !arret) {
-        const { nom, contenu } = termines.shift()!;
-        if ((await surFichier(nom, contenu)) === false) arret = true;
-      }
-      if (done || arret || finLecture) break;
-    }
-  } finally {
-    await lecteur.cancel().catch(() => undefined);
+    if ((await surFichier(e.nom, contenu)) === false) return;
   }
 }
 
