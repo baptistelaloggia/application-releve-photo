@@ -6,6 +6,7 @@
 //      photo floue → « ⚠ Photo floue », « Supprimer et reprendre » la supprime.
 //   3. Mosaïque plein écran des photos du niveau, filtre « Floues », photo en plein écran sans
 //      menus (« ⓘ » pour les détails) ; le bouton Retour ferme la photo, puis la mosaïque.
+//   4. Mode « local » : l'appui long crée « Local 01 », qui se renomme dans sa fiche.
 // Usage : npm run build && node tests/e2e/camera-mosaique.mjs   (CAPTURES=dossier)
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
@@ -161,15 +162,43 @@ try {
   await mosaique.waitFor({ state: 'detached' });
   await page.locator('.visionneuse').waitFor();
 
+  // 4. Mode « local » (10/12/2026) : l'appui long crée « Local 01 » et ouvre la visée ; au retour,
+  //    la fiche du nouveau local s'ouvre pour le renommer.
+  await page.getByRole('button', { name: /^Mode point/ }).click();
+  await page.getByRole('button', { name: /^Mode local/ }).waitFor();
+  const cta = await page.locator('.marqueur .marqueur-libelle', { hasText: 'LOCAL CTA' }).boundingBox();
+  // Appui long du doigt (événements tactiles).
+  const cdp = await contexte.newCDPSession(page);
+  const doigt = [{ x: cta.x + cta.width / 2, y: cta.y + 110, id: 0 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: doigt });
+  await page.waitForTimeout(800);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.locator('.camera-titre', { hasText: 'Local 01' }).waitFor({ timeout: 15_000 });
+  await page.locator('.camera-declencheur:not([disabled])').waitFor({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Prendre la photo' }).click();
+  await page.waitForFunction(() => /1 prise/.test(document.querySelector('.camera-compteur')?.textContent ?? ''), null, { timeout: 30_000 });
+  await page.waitForFunction(() => !/enregistrement/.test(document.querySelector('.camera-compteur')?.textContent ?? ''), null, { timeout: 60_000 });
+  await page.goBack();
+  await page.locator('.camera').waitFor({ state: 'detached' });
+  const nom = page.locator('.fiche-local input').first();
+  await nom.waitFor();
+  assert.equal(await nom.inputValue(), 'Local 01');
+  await nom.fill('Sous-station');
+  await nom.press('Enter');
+  await page.locator('.marqueur .marqueur-libelle', { hasText: 'Sous-station' }).waitFor();
+  await page.waitForTimeout(1000);
+  assert.equal(await page.getByText('Introuvable').count(), 0, 'pas d’erreur au renommage');
+  await capture('6-mode-local');
+
   // Mosaïque de tout le projet, depuis l'écran du projet (le Retour ferme d'abord la fiche du local).
   const titre = page.getByRole('heading', { name: 'Sous-sol fictif' });
   for (let i = 0; i < 3 && !(await titre.isVisible()); i++) {
     await page.goBack();
     await page.waitForTimeout(300);
   }
-  await page.getByRole('button', { name: '▦ Toutes les photos du projet (2)' }).click();
+  await page.getByRole('button', { name: '▦ Toutes les photos du projet (3)' }).click();
   await mosaique.waitFor();
-  assert.equal(await mosaique.locator('.mosaique-case').count(), 2);
+  assert.equal(await mosaique.locator('.mosaique-case').count(), 3);
   await page.goBack();
   await page.getByRole('heading', { name: 'Sous-sol fictif' }).waitFor();
 

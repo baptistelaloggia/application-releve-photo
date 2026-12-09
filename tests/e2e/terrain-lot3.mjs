@@ -281,12 +281,12 @@ try {
   await page.locator('.marqueur .marqueur-libelle', { hasText: 'LOCAL CTA' }).dblclick();
   await page.locator('.voile-photo').waitFor();
   assert.match(await page.locator('.voile-photo').innerText(), /\d+\/\d+/);
-  await page.locator('.voile-photo').getByRole('button', { name: 'Fermer' }).click();
+  await page.locator('.voile-photo').getByRole('button', { name: 'Fermer', exact: true }).click();
   assert.equal(await page.locator('.camera').count(), 0, 'le double appui ne doit pas ouvrir l’appareil photo');
   // Double appui sur le repère P001 : ses photos.
   await page.locator('.marqueur-repere .marqueur-libelle', { hasText: 'P001' }).dblclick();
   await page.locator('.voile-photo').waitFor();
-  await page.locator('.voile-photo').getByRole('button', { name: 'Fermer' }).click();
+  await page.locator('.voile-photo').getByRole('button', { name: 'Fermer', exact: true }).click();
   assert.equal(await page.locator('.camera').count(), 0);
 
   // 8. Réglage « Appui : photo » : un appui sur l'étiquette du TGBT ouvre l'appareil photo ;

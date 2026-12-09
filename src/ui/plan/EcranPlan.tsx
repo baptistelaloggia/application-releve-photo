@@ -64,7 +64,7 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
   const vue = useRef<CommandesVisionneuse>(null);
   const [repereSel, setRepereSel] = useState<string | null>(null);
   /** Appareil photo ouvert ; nouveau : repère créé par appui long (son rattachement est proposé). */
-  const [camera, setCamera] = useState<{ repereId: string | null; nouveau?: boolean } | null>(null);
+  const [camera, setCamera] = useState<{ repereId: string | null; nouveau?: boolean; localCree?: string } | null>(null);
   const [onglet, setOnglet] = useState<'terrain' | 'locaux' | 'panier'>('terrain');
   const [photoOuverte, setPhotoOuverte] = useState<{ photos: Photo[]; index: number } | null>(null);
   /** Mosaïque plein écran des photos du niveau (09/12/2026). */
@@ -203,6 +203,14 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
 
   // Appui sur un repère : ouvre l'appareil photo (par défaut) ou la fiche du repère.
   const [appuiRepere, setAppuiRepere] = useState<'photo' | 'fiche'>('photo');
+  /**
+   * Ce que crée un appui long sur le plan (10/12/2026) : « point » = un repère rattaché au local
+   * le plus proche ; « local » = un nouveau local « Local 01 »… à cet endroit, avec son repère.
+   */
+  const [creation, setCreation] = useState<'point' | 'local'>('point');
+  useEffect(() => {
+    void lireReglage<'point' | 'local'>('creationAppuiLong').then((v) => v && setCreation(v));
+  }, []);
   useEffect(() => {
     void lireReglage<'photo' | 'fiche'>('appuiRepere').then((v) => v && setAppuiRepere(v));
   }, []);
@@ -307,6 +315,15 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
     if (mode.type === 'classement') return surAppuiPlan(x, y);
     if (mode.type !== 'consultation') return;
     void executer(async () => {
+      if (creation === 'local') {
+        const l = await espace.creerLocalAuto(planId, x, y, auteur);
+        const r = await espace.creerRepere(planId, x, y, auteur, l.id);
+        setSelection(null);
+        setRepereSel(r.id);
+        setCamera({ repereId: r.id, localCree: l.id });
+        setInfo(`${l.nom} créé : renommez-le dans sa fiche si besoin.`);
+        return;
+      }
       const r = await espace.creerRepere(planId, x, y, auteur);
       setSelection(null);
       setRepereSel(r.id);
@@ -578,6 +595,23 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
           <span aria-hidden="true">{appuiRepere === 'photo' ? '📷' : '👁'}</span>
           <span className="bascule-appui-texte">{appuiRepere === 'photo' ? 'Photo' : 'Consultation'}</span>
         </button>
+        <button
+          className={`bascule-creation ${creation}`}
+          aria-label={
+            creation === 'local'
+              ? 'Mode local : un appui long sur le plan crée un nouveau local (Local 01…) et ouvre l’appareil photo. Toucher pour passer en mode point.'
+              : 'Mode point : un appui long sur le plan crée un repère rattaché au local le plus proche. Toucher pour passer en mode local.'
+          }
+          title={creation === 'local' ? 'Appui long = nouveau local (toucher pour passer en point)' : 'Appui long = nouveau point (toucher pour passer en local)'}
+          onClick={() => {
+            const v = creation === 'point' ? 'local' : 'point';
+            setCreation(v);
+            void ecrireReglage('creationAppuiLong', v);
+          }}
+        >
+          <span aria-hidden="true">{creation === 'local' ? '▢' : '•'}</span>
+          <span className="bascule-appui-texte">{creation === 'local' ? 'Local' : 'Point'}</span>
+        </button>
         <button className="bouton-photos" onClick={() => setMosaique(true)} aria-label="Toutes les photos du niveau" title="Toutes les photos du niveau, en mosaïque plein écran">
           <span aria-hidden="true">▦</span>
           <span className="bascule-appui-texte">Photos</span>
@@ -843,6 +877,11 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
           surVideo={(fichier, source, prisLe, tags, nom) => enregistrerVideo(fichier, source, prisLe, camera.repereId, nom, tags)}
           surFermer={() => {
             if (camera.nouveau && camera.repereId) setARattacher(camera.repereId);
+            // Local créé par l'appui long : sa fiche s'ouvre, pour le renommer.
+            if (camera.localCree) {
+              setRepereSel(null);
+              setSelection(camera.localCree);
+            }
             setCamera(null);
           }}
         />
@@ -1181,9 +1220,14 @@ function FicheLocal({
   surSupprimer?: () => void;
 }) {
   const [nom, setNom] = useState(initial.nom);
+  // Dernier nom envoyé : « Entrée » puis la sortie du champ ne doivent pas renommer deux fois
+  // (le second renommage cherchait les photos sous l'ancien nom : « Introuvable », 10/12/2026).
+  const envoye = useRef(initial.nom);
   // Le numéro et la surface ne se saisissent plus ; une valeur déjà enregistrée est conservée.
   const enregistrer = () => {
-    if (nom.trim() && nom.trim() !== initial.nom) surEnregistrer({ ...initial, nom });
+    if (!nom.trim() || nom.trim() === envoye.current.trim()) return;
+    envoye.current = nom;
+    surEnregistrer({ ...initial, nom });
   };
 
   return (

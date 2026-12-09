@@ -505,3 +505,22 @@ button.enregistre { background: #b3261e; color: #fff; border-color: #b3261e; }
 .camera-info { top: auto; bottom: 200px; }
 .bouton-photos { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
 .bouton-photos span[aria-hidden] { font-size: 1.3rem; line-height: 1; }
+/* Pas de « tirer pour actualiser » du navigateur : glisser vers le bas rechargeait la page (10/12/2026). */
+html, body { overscroll-behavior: none; }
+/* Visionneuse (10/12/2026) : photo en plein écran, zoom à deux doigts, glisser vers le bas pour supprimer. */
+.voile-photo .photo-image { touch-action: none; overflow: hidden; }
+.photo-cadre { transform-origin: center; transition: transform 0.15s ease-out, opacity 0.15s; will-change: transform; }
+.photo-cadre.en-geste { transition: none; }
+.photo-cadre img { -webkit-user-drag: none; user-select: none; }
+.indice-suppression { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 10px 16px; border-radius: 24px;
+  background: rgb(0 0 0 / 0.7); color: #fff; border: 2px dashed #ff8a80; pointer-events: none; white-space: nowrap; }
+.indice-suppression.actif { background: #b3261e; border-style: solid; }
+.bandeau-annuler { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 5; display: flex; gap: 12px;
+  align-items: center; padding: 8px 8px 8px 16px; border-radius: 12px; background: #323232; color: #fff; white-space: nowrap; }
+.bandeau-annuler button { background: none; border: none; color: #8ab4f8; font-weight: 600; min-height: 40px; }
+/* Ce que crée un appui long : point (repère) ou local (10/12/2026). */
+.bascule-creation { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
+.bascule-creation span[aria-hidden] { font-size: 1.3rem; line-height: 1; min-width: 1em; text-align: center; }
+.bascule-creation.local { background: #fff3e0; border-color: #e8710a; color: #8a3c00; }
+.camera-diagnostic { position: absolute; left: 8px; right: 8px; top: 72px; z-index: 7; background: rgb(0 0 0 / 0.85); color: #fff;
+  padding: 10px; border-radius: 10px; font-size: 0.75rem; display: grid; gap: 4px; word-break: break-all; }

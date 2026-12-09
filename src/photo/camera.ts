@@ -12,6 +12,13 @@
  * - lampe (torche) et flash, quand la caméra les propose ;
  * - grand angle : zoom inférieur à 1 (0,5×) si la caméra le propose, sinon choix d'un autre
  *   objectif arrière. Ce que chaque téléphone expose au navigateur varie [À VÉRIFIER].
+ *
+ * 10/12/2026 : lampe, flash et grand angle n'apparaissaient pas sur un téléphone qui les a.
+ * - Chrome ne donne le zoom que s'il est demandé à l'ouverture (« zoom: true », autorisation
+ *   « déplacer la caméra ») : il est maintenant demandé ;
+ * - sur Android, les possibilités de la caméra ne sont souvent connues qu'une fois l'image reçue :
+ *   elles sont relues après le démarrage de la visée (relireCapacites) ;
+ * - « ⓘ Caméra » dans la visée affiche ce que le navigateur annonce, pour diagnostic.
  */
 
 interface ImageCaptureLike {
@@ -32,6 +39,13 @@ export interface Capacites {
   zoom: { min: number; max: number } | null;
 }
 
+/** Ce que le navigateur annonce, tel quel (diagnostic). */
+export interface Diagnostic {
+  piste: string;
+  photo: string;
+  objectifs: string[];
+}
+
 export interface Appareil {
   flux: MediaStream;
   piste: MediaStreamTrack;
@@ -41,6 +55,7 @@ export interface Appareil {
   definition: { l: number; h: number } | null;
   /** Objectif ouvert (identifiant du périphérique). */
   objectif: string | null;
+  diagnostic: Diagnostic;
 }
 
 export function cameraDisponible(): boolean {
@@ -52,37 +67,66 @@ let objectifRetenu: string | null = null;
 
 /** Ouvre la caméra arrière (ou l'objectif demandé), avec une visée légère. */
 export async function ouvrirCamera(objectif: string | null = objectifRetenu): Promise<Appareil> {
-  const video: MediaTrackConstraints = { width: { ideal: 1920 }, height: { ideal: 1440 } };
+  const video: MediaTrackConstraints & { zoom?: boolean } = { width: { ideal: 1920 }, height: { ideal: 1440 }, zoom: true };
   if (objectif) video.deviceId = { exact: objectif };
   else video.facingMode = { ideal: 'environment' };
   let flux: MediaStream;
   try {
     flux = await navigator.mediaDevices.getUserMedia({ audio: false, video });
   } catch (e) {
-    if (!objectif) throw e;
-    // Objectif retenu disparu : caméra arrière par défaut.
-    objectifRetenu = null;
-    return ouvrirCamera(null);
+    try {
+      // Navigateur qui refuse la demande de zoom : sans elle.
+      delete video.zoom;
+      flux = await navigator.mediaDevices.getUserMedia({ audio: false, video });
+    } catch {
+      if (!objectif) throw e;
+      // Objectif retenu disparu : caméra arrière par défaut.
+      objectifRetenu = null;
+      return ouvrirCamera(null);
+    }
   }
   const piste = flux.getVideoTracks()[0];
   const Ctor = (window as unknown as { ImageCapture?: ImageCaptureCtor }).ImageCapture;
   const capture = Ctor && piste ? new Ctor(piste) : null;
-  const cap = (piste?.getCapabilities?.() ?? {}) as MediaTrackCapabilities & { torch?: boolean; zoom?: { min: number; max: number } };
-  const capacites: Capacites = {
-    torche: !!cap.torch,
-    flash: false,
-    zoom: cap.zoom && typeof cap.zoom.min === 'number' ? { min: cap.zoom.min, max: cap.zoom.max } : null,
+  const appareil: Appareil = {
+    flux,
+    piste,
+    capture,
+    capacites: { torche: false, flash: false, zoom: null },
+    definition: null,
+    objectif: objectif ?? piste?.getSettings?.().deviceId ?? null,
+    diagnostic: { piste: '', photo: '', objectifs: [] },
   };
-  let definition: Appareil['definition'] = null;
-  // Les réglages photo sont lus une fois, à l'ouverture : la première photo n'attend pas.
+  await relireCapacites(appareil);
+  return appareil;
+}
+
+/**
+ * Lit (ou relit) ce que la caméra sait faire. Sur Android, la lampe et le zoom ne sont souvent
+ * annoncés qu'une fois les premières images reçues : à rappeler après le démarrage de la visée.
+ */
+export async function relireCapacites(a: Appareil): Promise<Capacites> {
+  const cap = (a.piste?.getCapabilities?.() ?? {}) as MediaTrackCapabilities & {
+    torch?: boolean;
+    zoom?: { min: number; max: number };
+    fillLightMode?: string[];
+  };
+  let photo: Awaited<ReturnType<NonNullable<ImageCaptureLike['getPhotoCapabilities']>>> | undefined;
   try {
-    const pc = await capture?.getPhotoCapabilities?.();
-    if (pc?.imageWidth?.max && pc.imageHeight?.max) definition = { l: pc.imageWidth.max, h: pc.imageHeight.max };
-    capacites.flash = !!pc?.fillLightMode?.includes('flash');
+    photo = await a.capture?.getPhotoCapabilities?.();
   } catch {
     // Pas de réglages photo : prise de vue par défaut.
   }
-  return { flux, piste, capture, capacites, definition, objectif: objectif ?? piste?.getSettings?.().deviceId ?? null };
+  if (photo?.imageWidth?.max && photo.imageHeight?.max) a.definition = { l: photo.imageWidth.max, h: photo.imageHeight.max };
+  const zoom = cap.zoom && typeof cap.zoom.min === 'number' && cap.zoom.max > cap.zoom.min ? { min: cap.zoom.min, max: cap.zoom.max } : null;
+  a.capacites = {
+    torche: !!cap.torch || !!a.capacites.torche,
+    flash: !!photo?.fillLightMode?.includes('flash') || !!cap.fillLightMode?.includes?.('flash'),
+    zoom: zoom ?? a.capacites.zoom,
+  };
+  a.diagnostic.piste = JSON.stringify({ torch: cap.torch, zoom: cap.zoom, fillLightMode: cap.fillLightMode, facingMode: cap.facingMode }) ?? '';
+  a.diagnostic.photo = JSON.stringify(photo ? { fillLightMode: photo.fillLightMode, largeur: photo.imageWidth?.max, hauteur: photo.imageHeight?.max } : null) ?? '';
+  return a.capacites;
 }
 
 export function fermerCamera(flux: MediaStream | null) {
