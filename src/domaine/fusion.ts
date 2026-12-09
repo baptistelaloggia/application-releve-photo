@@ -265,6 +265,7 @@ export function controlerDonnees(d: DonneesProjet, codeAutorise: (code: string) 
       ID.test(ph.id) && (ph.repereId === null || ID.test(ph.repereId)) && DATE.test(ph.date) && Number.isInteger(ph.rang) && ph.rang >= 0 && ph.rang < 10000 && texte(ph.commentaire, 2000) && /^[0-9a-f]{64}$/.test(ph.empreinte) &&
         (ph.type === undefined || ph.type === 'video') &&
         (ph.tags === undefined || tagsValides(ph.tags)) &&
+        (ph.nettete === undefined || (Number.isInteger(ph.nettete) && ph.nettete >= 0 && ph.nettete <= 100)) &&
         (ph.extension === undefined || (ph.type === 'video' && (ph.extension === 'mp4' || ph.extension === 'webm'))) &&
         (ph.duree === undefined || (typeof ph.duree === 'number' && ph.duree >= 0 && ph.duree < 36000)) &&
         (ph.annotations === undefined || (Array.isArray(ph.annotations) && ph.annotations.length <= ANNOTATIONS_MAX && ph.annotations.every(annotationValide))) &&

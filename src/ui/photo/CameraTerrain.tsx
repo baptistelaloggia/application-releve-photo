@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { Photo } from '../../domaine/types';
 import type { EspaceProjet } from '../../projet/EspaceProjet';
-import { cameraDisponible, fermerCamera, ouvrirCamera, prendrePhoto, texteErreurCamera } from '../../photo/camera';
+import {
+  cameraDisponible,
+  fermerCamera,
+  objectifsArriere,
+  ouvrirCamera,
+  prendrePhoto,
+  regler,
+  retenirObjectif,
+  texteErreurCamera,
+  type Appareil,
+} from '../../photo/camera';
+import { analyserImage, luminositeVisee, SEUIL_SOMBRE, type AnalysePhoto } from '../../photo/nettete';
 import {
   DEBIT_AUDIO,
   DEBIT_VIDEO,
@@ -27,7 +38,9 @@ interface Props {
   /** Photos en cours de compression et d'enregistrement. */
   enAttente: number;
   /** Enregistre une photo avec les tags actifs ; renvoie la photo enregistrée (null en cas d'échec). */
-  surCapture: (photo: Blob, source: 'appli' | 'appareil', prisLe: Date, tags: string[]) => Promise<Photo | null>;
+  surCapture: (photo: Blob, source: 'appli' | 'appareil', prisLe: Date, tags: string[], nettete?: number) => Promise<Photo | null>;
+  /** Après la suppression d'une photo floue depuis la visée. */
+  surModifie?: () => void;
   /** Enregistre une vidéo avec les tags actifs. */
   surVideo: (video: Blob, source: 'appli' | 'appareil', prisLe: Date, tags: string[], nomOrigine?: string) => Promise<Photo | null>;
   surFermer: () => void;
@@ -47,9 +60,32 @@ type Mode = 'photo' | 'video';
  * Visée plein écran : déclencheur, rafale, mode vidéo, retour au plan.
  * Après une prise de vue, deux raccourcis sur la dernière : « Annoter » et « Note vocale ».
  */
-export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, surVideo, surFermer, fermeture, calques = [], reference }: Props) {
+/** Durée pendant laquelle une photo nette reste figée à l'écran, pour vérification. */
+const DUREE_REVUE = 1500;
+
+/** Photo qui vient d'être prise, figée à l'écran avec le verdict de netteté. */
+interface Revue {
+  numero: number;
+  analyse: AnalysePhoto | null;
+  /** Photo enregistrée (pour la supprimer si elle est floue). */
+  photo: Promise<Photo | null>;
+}
+
+export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, surVideo, surFermer, surModifie, fermeture, calques = [], reference }: Props) {
   const video = useRef<HTMLVideoElement>(null);
+  const appareil = useRef<Appareil | null>(null);
   const flux = useRef<MediaStream | null>(null);
+  /** Objectif demandé (grand angle…) ; null : caméra arrière par défaut. */
+  const [objectif, setObjectif] = useState<string | null | undefined>(undefined);
+  const [objectifs, setObjectifs] = useState<MediaDeviceInfo[]>([]);
+  const [capacites, setCapacites] = useState<Appareil['capacites'] | null>(null);
+  const [torche, setTorche] = useState(false);
+  const [flash, setFlash] = useState(false);
+  const [grandAngle, setGrandAngle] = useState(false);
+  const [sombre, setSombre] = useState(false);
+  const [revue, setRevue] = useState<Revue | null>(null);
+  const toileRevue = useRef<HTMLCanvasElement>(null);
+  const numeroRevue = useRef(0);
   const micro = useRef<MediaStream | null>(null);
   const [erreur, setErreur] = useState<string | null>(cameraDisponible() ? null : 'Caméra non disponible dans ce navigateur.');
   const [pret, setPret] = useState(false);
@@ -96,31 +132,141 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
   useEffect(() => {
     if (!cameraDisponible()) return;
     let annule = false;
-    ouvrirCamera()
-      .then((f) => {
-        if (annule) return fermerCamera(f);
-        flux.current = f;
+    setPret(false);
+    ouvrirCamera(objectif)
+      .then((a) => {
+        if (annule) return fermerCamera(a.flux);
+        appareil.current = a;
+        flux.current = a.flux;
+        setCapacites(a.capacites);
+        setTorche(false);
+        setGrandAngle(false);
         if (video.current) {
-          video.current.srcObject = f;
-          void video.current.play().then(() => setPret(true));
+          video.current.srcObject = a.flux;
+          void video.current.play().then(() => !annule && setPret(true));
         }
+        // Les objectifs ne sont nommés qu'une fois la caméra autorisée.
+        objectifsArriere()
+          .then((o) => !annule && setObjectifs(o))
+          .catch(() => undefined);
       })
       .catch((e) => !annule && setErreur(texteErreurCamera(e)));
     return () => {
       annule = true;
-      enregistreur.current?.rec.annuler();
       fermerCamera(flux.current);
-      fermerCamera(micro.current);
+      appareil.current = null;
       flux.current = null;
-      micro.current = null;
     };
-  }, []);
+  }, [objectif]);
+  useEffect(
+    () => () => {
+      enregistreur.current?.rec.annuler();
+      fermerCamera(micro.current);
+      micro.current = null;
+    },
+    [],
+  );
+
+  // Messages passagers : effacés au bout de 5 s.
+  useEffect(() => {
+    if (!info) return;
+    const m = window.setTimeout(() => setInfo(null), 5000);
+    return () => window.clearTimeout(m);
+  }, [info]);
+
+  // Visée sombre : on conseille la lampe (photos floues en sous-sol, 09/12/2026).
+  useEffect(() => {
+    if (!pret) return;
+    const toile = document.createElement('canvas');
+    const minuteur = window.setInterval(() => {
+      const l = video.current ? luminositeVisee(video.current, toile) : null;
+      if (l !== null) setSombre(l < SEUIL_SOMBRE);
+    }, 1000);
+    return () => window.clearInterval(minuteur);
+  }, [pret]);
+
+  async function basculerTorche() {
+    if (!appareil.current) return;
+    try {
+      await regler(appareil.current, { torche: !torche });
+      setTorche(!torche);
+    } catch {
+      setInfo("La lampe n'a pas pu être allumée sur ce téléphone.");
+    }
+  }
+
+  /** Grand angle : zoom 0,5× si la caméra le propose, sinon objectif arrière suivant. */
+  async function basculerGrandAngle() {
+    const a = appareil.current;
+    if (!a) return;
+    if (a.capacites.zoom && a.capacites.zoom.min < 1) {
+      try {
+        await regler(a, { zoom: grandAngle ? 1 : a.capacites.zoom.min });
+        setGrandAngle(!grandAngle);
+      } catch {
+        setInfo("Le grand angle n'a pas pu être activé.");
+      }
+      return;
+    }
+    if (objectifs.length < 2) return;
+    const i = objectifs.findIndex((o) => o.deviceId === a.objectif);
+    const suivant = objectifs[(i + 1) % objectifs.length];
+    retenirObjectif(suivant.deviceId);
+    setObjectif(suivant.deviceId);
+  }
+  const numeroObjectif = objectifs.findIndex((o) => o.deviceId === appareil.current?.objectif) + 1;
+
+  /** Fige la photo qui vient d'être prise et vérifie qu'elle n'est pas floue. */
+  async function montrerRevue(blob: Blob, prisLe: Date, tags: string[]) {
+    const numero = ++numeroRevue.current;
+    let analyse: AnalysePhoto | null = null;
+    try {
+      const image = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+      try {
+        analyse = analyserImage(image);
+        const t = toileRevue.current;
+        if (t && numero === numeroRevue.current) {
+          const e = Math.min(1, 1280 / Math.max(image.width, image.height));
+          t.width = Math.round(image.width * e);
+          t.height = Math.round(image.height * e);
+          t.getContext('2d')?.drawImage(image, 0, 0, t.width, t.height);
+        }
+      } finally {
+        image.close();
+      }
+    } catch {
+      // Image illisible ici : enregistrée sans contrôle.
+    }
+    const photo = surCapture(blob, 'appli', prisLe, tags, analyse?.nettete);
+    suivre(photo);
+    if (numero !== numeroRevue.current) return;
+    setRevue({ numero, analyse, photo });
+    if (analyse?.floue) navigator.vibrate?.([80, 60, 80]);
+    else window.setTimeout(() => setRevue((r) => (r?.numero === numero ? null : r)), DUREE_REVUE);
+  }
+
+  async function supprimerRevue() {
+    const r = revue;
+    setRevue(null);
+    if (!r) return;
+    const p = await r.photo;
+    if (!p) return;
+    try {
+      await espace.supprimerPhoto(p.id);
+      setPrises((n) => Math.max(0, n - 1));
+      setDerniere((d) => (d?.id === p.id ? null : d));
+      surModifie?.();
+      setInfo('Photo floue supprimée : reprenez-la.');
+    } catch (e) {
+      setErreur(texteErreur(e));
+    }
+  }
 
   /** La dernière prise de vue, une fois enregistrée, reçoit les raccourcis « Annoter » et « Note vocale ». */
   const suivre = (p: Promise<Photo | null>) => void p.then((ph) => ph && setDerniere(ph));
 
   function declencher() {
-    if (!flux.current || !video.current) return;
+    if (!appareil.current || !video.current) return;
     const prisLe = new Date();
     setEclair(true);
     window.setTimeout(() => setEclair(false), 120);
@@ -128,9 +274,9 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
     setEnPrise((n) => n + 1);
     file.current = file.current.then(async () => {
       try {
-        if (!flux.current || !video.current) return;
-        const photo = await prendrePhoto(flux.current, video.current);
-        suivre(surCapture(photo, 'appli', prisLe, tagsActifs));
+        if (!appareil.current || !video.current) return;
+        const photo = await prendrePhoto(appareil.current, video.current, flash);
+        await montrerRevue(photo, prisLe, tagsActifs);
         setPrises((n) => n + 1);
       } catch (e) {
         setErreur(texteErreurCamera(e));
@@ -147,7 +293,7 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
     const piste = flux.current?.getVideoTracks()[0];
     try {
       await piste?.applyConstraints(
-        m === 'video' ? { width: { ideal: 1280 }, height: { ideal: 720 } } : { width: { ideal: 4032 }, height: { ideal: 3024 } },
+        m === 'video' ? { width: { ideal: 1280 }, height: { ideal: 720 } } : { width: { ideal: 1920 }, height: { ideal: 1440 } },
       );
     } catch {
       // Caméra qui refuse le changement : on garde la définition actuelle.
@@ -221,6 +367,37 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
       <video ref={video} playsInline muted className="camera-video" />
       {calque && <img src={calque} alt="" className="camera-calque" style={{ opacity: opacite }} />}
       {eclair && <div className="camera-eclair" />}
+      <div
+        className={`camera-revue${revue ? ' visible' : ''}${revue?.analyse?.floue ? ' floue' : ''}`}
+        aria-hidden={!revue}
+        onClick={() => !revue?.analyse?.floue && setRevue(null)}
+      >
+        <canvas ref={toileRevue} />
+        {revue && (
+          <div className="camera-verdict" role="status">
+            {revue.analyse?.floue ? (
+              <>
+                <strong>⚠ Photo floue</strong>
+                <span>
+                  Netteté {revue.analyse.nettete}/100{revue.analyse.sombre ? ' · trop sombre' : ''}.
+                  {capacites?.torche && !torche ? ' Allumez la lampe 🔦,' : ''} tenez le téléphone immobile.
+                </span>
+                <div className="boutons">
+                  <button className="principal" onClick={() => void supprimerRevue()}>
+                    🗑 Supprimer et reprendre
+                  </button>
+                  <button onClick={() => setRevue(null)}>Garder</button>
+                </div>
+              </>
+            ) : (
+              <span>
+                {revue.analyse ? `✓ Nette (${revue.analyse.nettete}/100)` : 'Photo enregistrée'}
+                {revue.analyse?.sombre ? ' · sombre' : ''}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
       <div className="camera-haut">
         <button className="camera-fermer" onClick={() => void fermer()}>
           ✕ Retour au plan
@@ -229,6 +406,27 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
         {tournage && <div className="camera-tournage">● {dureeLisible(tournage.secondes)}</div>}
       </div>
       <div className="camera-outils">
+        {capacites?.torche && (
+          <button className={`petit${torche ? ' actif' : ''}`} aria-pressed={torche} onClick={() => void basculerTorche()} title="Lampe du téléphone">
+            🔦 Lampe
+          </button>
+        )}
+        {capacites?.flash && (
+          <button className={`petit${flash ? ' actif' : ''}`} aria-pressed={flash} onClick={() => setFlash(!flash)} title="Flash à la prise de vue">
+            ⚡ Flash
+          </button>
+        )}
+        {capacites?.zoom && capacites.zoom.min < 1 ? (
+          <button className={`petit${grandAngle ? ' actif' : ''}`} aria-pressed={grandAngle} onClick={() => void basculerGrandAngle()} title="Grand angle">
+            {grandAngle ? '⤢ 0,5×' : '⤢ 1×'}
+          </button>
+        ) : (
+          objectifs.length > 1 && (
+            <button className="petit" onClick={() => void basculerGrandAngle()} title="Changer d'objectif (grand angle)">
+              ⤢ Objectif {numeroObjectif || 1}/{objectifs.length}
+            </button>
+          )
+        )}
         <button
           className={`petit${tagsActifs.length ? ' actif' : ''}`}
           aria-pressed={barreTags}
@@ -282,6 +480,18 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
               <span>{new Date(p.prisLe).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</span>
             </button>
           ))}
+        </div>
+      )}
+      {sombre && !torche && !revue && (
+        <div className="camera-info camera-sombre" role="status">
+          Peu de lumière : risque de photo floue.{' '}
+          {capacites?.torche ? (
+            <button className="petit" onClick={() => void basculerTorche()}>
+              🔦 Allumer la lampe
+            </button>
+          ) : (
+            'Tenez le téléphone immobile.'
+          )}
         </div>
       )}
       {info && <div className="camera-info" role="status">{info}</div>}

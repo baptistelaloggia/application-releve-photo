@@ -195,6 +195,7 @@ function ApercuImport({
     ['Repères ajoutés ou mis à jour', f.reperes.length],
     ['Photos nouvelles', f.photosNouvelles.length],
     ['Photos reclassées, commentées ou annotées', f.photosModifiees.length],
+    ['Photos incomplètes à réparer', imp.aReparer.size],
   ];
   const alertes = f.compteRendu.filter((l) => l.startsWith('Attention') || /renuméroté/.test(l));
   const rien = lignes.every(([, n]) => n === 0);

@@ -202,4 +202,9 @@ export interface Photo {
   noteVocale?: NoteVocale;
   /** Tags (20/11/2026) : « CTA », « Non conforme », « Avant fermeture »… (CONCEPTION §A.6 decies). */
   tags?: string[];
+  /**
+   * Netteté mesurée juste après la prise de vue dans l'appli, de 0 (floue) à 100 (nette)
+   * (09/12/2026, src/photo/nettete.ts). Absente pour les photos importées ou plus anciennes.
+   */
+  nettete?: number;
 }

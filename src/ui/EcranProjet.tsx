@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useRetour } from './retour';
+import { MosaiquePhotos } from './photo/MosaiquePhotos';
 import { normaliserCodeNiveau } from '../domaine/niveaux';
 import type { EspaceProjet } from '../projet/EspaceProjet';
 import type { ProjetConnu } from '../stockage/registre';
@@ -40,6 +41,9 @@ export function EcranProjet({ espace, connu, auteur, paquetInitial, surFermer }:
   const [planOuvert, setPlanOuvert] = useState<{ planId: string; localId: string | null } | null>(null);
   // Retour du téléphone sur un plan : retour à l'écran du projet.
   useRetour(!!planOuvert, () => setPlanOuvert(null), 1);
+  /** Mosaïque plein écran de toutes les photos du projet (09/12/2026). */
+  const [mosaique, setMosaique] = useState(false);
+  useRetour(mosaique, () => setMosaique(false), 1);
   // Noms à mettre à jour : photos rangées sous l'ancien nommage (avec numéro de local), ou locaux
   // de même nom sur un plan (18/11/2026).
   const nbARanger = espace.photosARanger().length;
@@ -73,6 +77,12 @@ export function EcranProjet({ espace, connu, auteur, paquetInitial, surFermer }:
         surFermer={() => setPlanOuvert(null)}
         surJournal={(lignes) => setJournal((j) => [...lignes, ...j])}
       />
+    );
+  }
+
+  if (mosaique) {
+    return (
+      <MosaiquePhotos espace={espace} auteur={auteur} surFermer={() => setMosaique(false)} surModifie={() => setVersion((v) => v + 1)} />
     );
   }
 
@@ -128,6 +138,11 @@ export function EcranProjet({ espace, connu, auteur, paquetInitial, surFermer }:
           </Message>
         )}
         <BarreRecherche espace={espace} surChoix={(r) => setPlanOuvert({ planId: r.plan.id, localId: r.local.id })} />
+        {espace.photos.length > 0 && (
+          <button className="bouton-mosaique" onClick={() => setMosaique(true)}>
+            ▦ Toutes les photos du projet ({espace.photos.length})
+          </button>
+        )}
         <Journal lignes={journal} />
       </section>
 

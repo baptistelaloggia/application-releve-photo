@@ -106,7 +106,7 @@ Lot 0 Cadrage → 1 Socle → 2 Plans et locaux → 3 Terrain → 4 Synchro zip 
   Détection d'après un exemple : encadré tracé sur le plan (`src/ui/plan/CadreSelection.tsx`, `styleDansCadre`) ;
   suppression multiple et annulation des locaux (`supprimerLocaux`, `restaurerLocaux`).
   Synchronisation (lot 4) : règles de fusion `src/domaine/fusion.ts` (pures, testées), paquet .zip
-  `src/projet/paquet.ts` (fflate, lecture et écriture en continu), écran `src/ui/Echanges.tsx`, import partagé
+  `src/projet/paquet.ts` (fflate, écriture en continu ; lecture d'après le répertoire central du zip), écran `src/ui/Echanges.tsx`, import partagé
   `src/projet/importPaquet.ts`. Transit SharePoint (lot 5) : `src/transit/` (réglages, connexion MSAL, client
   Graph `TransitGraph`, protocole), écrans `src/ui/ReglagesTransit.tsx` et `src/ui/TransitProjet.tsx`.
   Note à la DSI : `docs/NOTE_DSI.md`.
@@ -124,6 +124,8 @@ Lot 0 Cadrage → 1 Socle → 2 Plans et locaux → 3 Terrain → 4 Synchro zip 
   `locaux-exemple.mjs` : niveau lu dans le titre, détection d'après un encadré, suppression et annulation.
   `stockage-telephone.mjs` : import par-dessus un dossier incomplet, suppression depuis « Stockage du téléphone »
   (`src/ui/StockageAppareil.tsx`).
+  `camera-mosaique.mjs` : lampe, grand angle, photo figée et contrôle de netteté (`src/photo/nettete.ts`), mosaïque
+  plein écran des photos (`src/ui/photo/MosaiquePhotos.tsx`).
   `tests/e2e/plans-reels.mjs` : essai sur un vrai carnet fourni à part (variable `PLANS`).
 - Les vrais plans de test se rangent dans le dossier de travail temporaire, jamais dans le dépôt.
 - Les réglages SharePoint (tenant ID, client ID, site) se saisissent dans l'appli et restent sur l'appareil :

@@ -5,6 +5,7 @@ import type { EspaceProjet } from '../../projet/EspaceProjet';
 import { dureeLisible, mimeNote } from '../../photo/enregistrement';
 import { retirerPhotosExportees } from '../../stockage/registre';
 import { tailleLisible, texteErreur } from '../commun';
+import { SEUIL_FLOU } from '../../photo/nettete';
 import { ComparaisonPhotos } from './ComparaisonPhotos';
 import { EditeurAnnotations } from './EditeurAnnotations';
 import { BarreTags } from './BarreTags';
@@ -21,13 +22,19 @@ interface Props {
   annoterDesLOuverture?: boolean;
   /** Utilisateur de l'appareil (auteur des notes vocales). */
   auteur?: string;
+  /**
+   * Affichage épuré (mosaïque, 09/12/2026) : la photo occupe tout l'écran, sans menus ;
+   * « ⓘ » affiche les détails et les outils.
+   */
+  epure?: boolean;
 }
 
 /**
  * Photo ou vidéo en grand. On passe à la précédente ou à la suivante par les flèches sur les côtés,
  * en balayant du doigt, ou par les touches ← → du clavier.
  */
-export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, surFermer, surModifie, annoterDesLOuverture, auteur }: Props) {
+export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, surFermer, surModifie, annoterDesLOuverture, auteur, epure }: Props) {
+  const [details, setDetails] = useState(!epure);
   // Photos supprimées depuis la visionneuse : retirées de la liste, on reste sur la suivante.
   const [supprimees, setSupprimees] = useState<Set<string>>(new Set());
   const photos = photosRecues.filter((p) => !supprimees.has(p.id));
@@ -222,7 +229,7 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
   const annotations = !video && !original ? (photo.annotations ?? []) : [];
 
   return (
-    <div className="voile-photo" role="dialog" aria-label={video ? 'Vidéo' : 'Photo'}>
+    <div className={`voile-photo${epure ? ' epure' : ''}${epure && details ? ' details' : ''}`} role="dialog" aria-label={video ? 'Vidéo' : 'Photo'}>
       <div
         className="photo-image"
         onTouchStart={(e) => (toucher.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
@@ -285,9 +292,20 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
         )}
         <span className="photo-position">
           {index + 1}/{photos.length}
+          {photo.nettete !== undefined && photo.nettete < SEUIL_FLOU && <span className="photo-floue"> · ⚠ floue ({photo.nettete}/100)</span>}
         </span>
+        {epure && (
+          <div className="photo-epure-boutons">
+            <button aria-pressed={details} onClick={() => setDetails(!details)} aria-label="Détails et outils">
+              ⓘ
+            </button>
+            <button className="sur-pc" onClick={surFermer} aria-label="Fermer la photo">
+              ✕
+            </button>
+          </div>
+        )}
       </div>
-      <div className="photo-infos">
+      {details && <div className="photo-infos">
         <div className="titre-projet">
           <div>
             <strong>{repere ? repere.numero : 'Panier à classer'}</strong>{' '}
@@ -408,7 +426,8 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
           </button>
         </div>
         {erreur && <p className="texte-erreur">{erreur}</p>}
-      </div>
+      </div>}
+      {!details && erreur && <p className="texte-erreur photo-erreur-epure">{erreur}</p>}
     </div>
   );
 }

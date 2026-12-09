@@ -459,3 +459,49 @@ button.enregistre { background: #b3261e; color: #fff; border-color: #b3261e; }
 /* Détection sur tous les plans d'après un exemple : plan exemple affiché pour l'encadré (24/11/2026). */
 .zone-exemple { position: relative; height: 65vh; min-height: 320px; border: 1px solid var(--bord); border-radius: 8px; overflow: hidden; }
 .zone-exemple .visionneuse { position: absolute; inset: 0; }
+/* Photo figée après la prise de vue, avec le contrôle de netteté (09/12/2026). */
+.camera-revue { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: #000; }
+.camera-revue.visible { display: flex; }
+.camera-revue canvas { max-width: 100%; max-height: 100%; object-fit: contain; }
+.camera-revue.floue canvas { outline: 4px solid #d93025; outline-offset: -4px; }
+.camera-verdict { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgb(0 0 0 / 0.72);
+  color: #fff; padding: 10px 14px; border-radius: 12px; display: flex; flex-direction: column; gap: 6px; align-items: center;
+  text-align: center; max-width: 88%; font-size: 0.95rem; }
+.camera-revue:not(.floue) .camera-verdict { top: auto; bottom: 150px; transform: translateX(-50%); color: #a5d6a7; }
+.camera-revue.floue .camera-verdict strong { color: #ff8a80; font-size: 1.15rem; }
+.camera-verdict .boutons button { min-height: 48px; }
+.camera-sombre { border: 1px solid #ffd54f; }
+.camera-sombre button { margin-left: 6px; background: #ffd54f; color: #000; border-color: #ffd54f; }
+/* Mosaïque des photos du projet ou d'un niveau, plein écran (09/12/2026). */
+.mosaique { position: fixed; inset: 0; z-index: 40; background: #000; color: #fff; overflow-y: auto; padding-bottom: 24px; }
+.mosaique-filtres { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; padding: 6px; overflow-x: auto;
+  background: rgb(0 0 0 / 0.85); }
+.mosaique-filtres button { flex: none; min-height: 36px; padding: 4px 12px; border-radius: 18px; font-size: 0.85rem;
+  background: rgb(255 255 255 / 0.12); color: #fff; border-color: rgb(255 255 255 / 0.35); }
+.mosaique-filtres button.actif { background: #fff; color: #000; }
+.mosaique-filtres button.floues { border-color: #ff8a80; color: #ff8a80; }
+.mosaique-filtres button.floues.actif { background: #ff8a80; color: #000; }
+.mosaique-titre { margin: 10px 8px 4px; font-size: 0.9rem; font-weight: 600; color: #ddd; }
+.mosaique-titre span { color: #999; font-weight: 400; }
+.mosaique-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 2px; }
+.mosaique-case { position: relative; padding: 0; border: none; border-radius: 0; background: #222; aspect-ratio: 1; min-height: 0; overflow: hidden; }
+.mosaique-case .miniature { width: 100% !important; height: 100% !important; border-radius: 0; }
+.mosaique-case .miniature img { width: 100%; height: 100%; object-fit: cover; }
+.mosaique-case.floue { outline: 3px solid #d93025; outline-offset: -3px; }
+.mosaique-alerte { position: absolute; top: 2px; left: 4px; color: #ff8a80; text-shadow: 0 0 3px #000; font-size: 1rem; }
+.mosaique-vide { padding: 24px; text-align: center; color: #bbb; }
+@media (pointer: coarse) { .mosaique-fermer, .sur-pc { display: none; } }
+/* Visionneuse épurée : la photo occupe tout l'écran ; « ⓘ » ouvre les détails. */
+.voile-photo.epure { background: #000; }
+.voile-photo.epure .photo-media { max-height: 100dvh; }
+.voile-photo.epure.details .photo-infos { position: absolute; left: 0; right: 0; bottom: 0; max-height: 55vh; z-index: 3; }
+.photo-epure-boutons { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; z-index: 2; }
+.photo-epure-boutons button { width: 44px; height: 44px; padding: 0; border-radius: 22px; background: rgb(0 0 0 / 0.5);
+  color: #fff; border-color: rgb(255 255 255 / 0.4); font-size: 1.1rem; }
+.photo-floue { color: #ff8a80; }
+.photo-erreur-epure { position: absolute; left: 12px; right: 12px; bottom: 12px; background: #3b1d1b; padding: 8px; border-radius: 8px; }
+.bouton-mosaique { width: 100%; margin-top: 8px; min-height: 48px; }
+/* Messages de la visée sous la colonne d'outils (lampe, grand angle, tags…), au-dessus des raccourcis. */
+.camera-info { top: auto; bottom: 200px; }
+.bouton-photos { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
+.bouton-photos span[aria-hidden] { font-size: 1.3rem; line-height: 1; }
