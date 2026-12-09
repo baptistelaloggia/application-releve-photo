@@ -50,3 +50,39 @@ describe('lecture des paquets', () => {
     await expect(lireEnTete(paquet.slice(0, paquet.size - 10))).rejects.toThrow(/paquet .zip valide/);
   });
 });
+
+describe('réparation des photos tronquées par un import interrompu', () => {
+  it('remplace le fichier tronqué par la copie saine du paquet', async () => {
+    const { StockageMemoire } = await import('../stockage/StockageMemoire');
+    const { EspaceProjet } = await import('./EspaceProjet');
+    const { preparerImport, executerImport } = await import('./importPaquet');
+    // Téléphone : une photo de 5 000 octets.
+    const tel = new StockageMemoire();
+    const e = await EspaceProjet.creer(tel, { annee: 2026, codeAffaire: 'XXX', nom: 'Essai', niveaux: ['RDC'] }, 'BL');
+    const contenu = new Uint8Array(5000).map((_, i) => (i * 13) % 253);
+    const photo = await e.ajouterPhoto(
+      { repereId: null, jpeg: new Blob([contenu]), miniature: new Blob(['m']), largeur: 1, hauteur: 1, source: 'appli' },
+      'BL',
+    );
+    // PC : même projet, mais la photo a été rangée tronquée (ancien import interrompu).
+    const pc = new StockageMemoire();
+    for (const c of await tel.arborescence()) if (!c.endsWith('/')) await pc.ecrireFichier(c, await tel.lireFichier(c));
+    await pc.ecrireFichier(photo.fichier, new Blob([contenu.slice(0, 1185)]));
+    await pc.ecrireFichier(`_data/photos/${photo.id}.json`, JSON.stringify({ ...photo, taille: 1185 }));
+    const espacePc = await EspaceProjet.ouvrir(pc);
+
+    const manifeste = { format: FORMAT_PAQUET, version: VERSION_PAQUET, sens: 'vers-serveur', projet: e.projet, nbPhotos: 1 };
+    const paquet = zip([
+      ['manifeste.json', texte(JSON.stringify(manifeste)), true],
+      ['donnees.json', texte(JSON.stringify(e.donnees())), true],
+      [`photos/${photo.id}.jpg`, contenu],
+    ]);
+    const prepare = await preparerImport(espacePc, paquet);
+    expect([...prepare.aReparer]).toEqual([photo.id]);
+    expect(prepare.rien).toBe(false);
+    const cr = await executerImport(espacePc, paquet, 'p.zip', prepare, 'BL', () => undefined);
+    expect(cr.join('\n')).toMatch(/1 photo incomplète .* réparée/);
+    expect(new Uint8Array(await (await pc.lireFichier(photo.fichier)).arrayBuffer())).toEqual(contenu);
+    expect((await preparerImport(await EspaceProjet.ouvrir(pc), paquet)).aReparer.size).toBe(0);
+  });
+});

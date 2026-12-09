@@ -4,7 +4,7 @@
  */
 import { controlerDonnees, fusionner, type ResultatFusion } from '../domaine/fusion';
 import { estCodeNiveauAutorise } from '../domaine/niveaux';
-import type { EspaceProjet } from './EspaceProjet';
+import { calculerEmpreinte, type EspaceProjet } from './EspaceProjet';
 import { lireEnTete, lirePhotos, type EnTetePaquet } from './paquet';
 
 export interface ImportPrepare {
@@ -12,6 +12,27 @@ export interface ImportPrepare {
   fusion: ResultatFusion;
   /** Rien à importer : tout le contenu du paquet est déjà présent. */
   rien: boolean;
+  /**
+   * Photos déjà présentes dont le fichier n'a pas la taille attendue (fichier tronqué par
+   * l'ancienne lecture des paquets, incident du 09/12/2026) : le paquet en fournit une copie saine.
+   */
+  aReparer: Set<string>;
+}
+
+/** Photos du paquet déjà présentes sur l'appareil, mais dont le fichier rangé n'a pas la bonne taille. */
+async function photosAReparer(espace: EspaceProjet, paquet: EnTetePaquet): Promise<Set<string>> {
+  const locales = new Map(espace.donnees().photos.map((p) => [p.id, p]));
+  const ids = new Set<string>();
+  for (const p of paquet.donnees.photos ?? []) {
+    const locale = locales.get(p.id);
+    if (!locale || locale.empreinte !== p.empreinte) continue;
+    const taille = await espace
+      .lirePhoto(locale)
+      .then((f) => f.size)
+      .catch(() => -1);
+    if (taille !== p.taille) ids.add(p.id);
+  }
+  return ids;
 }
 
 /** Erreur en cours d'import : ce qui a déjà été rangé est conservé (compte rendu partiel). */
@@ -36,10 +57,11 @@ export async function preparerImport(espace: EspaceProjet, paquet: Blob): Promis
     throw new Error(`Paquet refusé : données non conformes (${problemes.slice(0, 5).join(' ; ')}${problemes.length > 5 ? '…' : ''}). Rien n'a été importé.`);
   }
   const fusion = fusionner(espace.donnees(), entete.donnees);
+  const aReparer = await photosAReparer(espace, entete);
   const rien =
     fusion.niveaux.length + fusion.plans.length + fusion.locaux.length + fusion.reperes.length +
-      fusion.photosNouvelles.length + fusion.photosModifiees.length === 0;
-  return { entete, fusion, rien };
+      fusion.photosNouvelles.length + fusion.photosModifiees.length + aReparer.size === 0;
+  return { entete, fusion, rien, aReparer };
 }
 
 /** Applique la fusion et range les photos du paquet. Renvoie le compte rendu. */
@@ -51,7 +73,7 @@ export async function executerImport(
   auteur: string,
   progression: (texte: string) => void,
 ): Promise<string[]> {
-  const { entete, fusion } = prepare;
+  const { entete, fusion, aReparer } = prepare;
   const compteRendu: string[] = [];
   try {
     progression('Mise à jour des plans, locaux et repères…');
@@ -61,13 +83,28 @@ export async function executerImport(
     // leurs fichiers annexes sont repris du paquet.
     const annexes = new Set(fusion.photosModifiees.filter((p) => p.annotations?.length || p.noteVocale).map((p) => p.id));
     let faites = 0;
+    let reparees = 0;
     const debut = performance.now();
-    if (voulues.size || annexes.size) {
-      await lirePhotos(paquet, new Set([...voulues.keys(), ...annexes]), async (id, fichier, miniature, recues) => {
+    // Le fichier reçu doit être exactement celui pris sur l'autre appareil (même empreinte).
+    const controler = async (id: string, fichier: Blob, empreinte: string) => {
+      if ((await calculerEmpreinte(fichier)) !== empreinte) {
+        throw new Error(`Le fichier de la photo ${id.slice(0, 8)} est abîmé dans le paquet (empreinte différente). Refaites le paquet sur le téléphone.`);
+      }
+    };
+    if (voulues.size || annexes.size || aReparer.size) {
+      await lirePhotos(paquet, new Set([...voulues.keys(), ...annexes, ...aReparer]), async (id, fichier, miniature, recues) => {
+        if (aReparer.has(id)) {
+          const meta = entete.donnees.photos.find((p) => p.id === id)!;
+          await controler(id, fichier, meta.empreinte);
+          await espace.reparerFichierPhoto(id, fichier);
+          reparees++;
+        }
         if (annexes.has(id)) {
           await espace.ecrireAnnexesImportees(id, recues);
           return;
         }
+        if (!voulues.has(id)) return;
+        await controler(id, fichier, voulues.get(id)!.empreinte);
         await espace.ajouterPhotoImportee(voulues.get(id)!, fichier, miniature, recues);
         voulues.delete(id);
         faites++;
@@ -78,6 +115,9 @@ export async function executerImport(
       compteRendu.unshift(
         `${faites} photo${faites > 1 ? 's' : ''} rangée${faites > 1 ? 's' : ''} en ${((performance.now() - debut) / 1000).toFixed(0)} s`,
       );
+    }
+    if (reparees) {
+      compteRendu.push(`${reparees} photo${reparees > 1 ? 's' : ''} incomplète${reparees > 1 ? 's' : ''} (import interrompu précédent) réparée${reparees > 1 ? 's' : ''}`);
     }
     if (voulues.size) {
       compteRendu.push(

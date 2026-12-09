@@ -1389,6 +1389,14 @@ export class EspaceProjet {
 
   // ---------------------------------------------------------------- réparation
 
+  /** Remplace le fichier d'une photo déjà rangée par une copie saine (même empreinte, contrôlée avant). */
+  async reparerFichierPhoto(id: string, fichier: Blob): Promise<void> {
+    const photo = this.photos.find((p) => p.id === id);
+    if (!photo) throw new Error('Photo introuvable.');
+    await this.stockage.ecrireFichier(photo.fichier, fichier);
+    if (photo.taille !== fichier.size) await this.ecrirePhoto({ ...photo, taille: fichier.size });
+  }
+
   /** Tous les fichiers d'un dossier et de ses sous-dossiers (chemins dans le projet). */
   private async listerRecursif(dossier: string): Promise<string[]> {
     if (!(await this.stockage.existe(dossier))) return [];
