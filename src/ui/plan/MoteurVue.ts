@@ -33,6 +33,15 @@ export interface EvenementsMoteur {
   surPincement?: () => void;
 }
 
+/** Aperçu du plan gardé sur l'appareil : affiché tout de suite, avant le rendu net. */
+export interface CacheApercu {
+  lire(): Promise<Blob | undefined>;
+  ecrire(image: Blob): void;
+}
+
+/** Côté le plus long de l'aperçu rapide, en pixels. */
+const COTE_APERCU = 1600;
+
 interface Tuile {
   canevas: HTMLCanvasElement;
   pret: boolean;
@@ -75,6 +84,7 @@ export class MoteurVue {
     private readonly coucheMarqueurs: HTMLElement,
     private readonly page: PagePdf,
     private readonly evenements: EvenementsMoteur,
+    private readonly cacheApercu?: CacheApercu,
   ) {
     const vue = page.getViewport({ scale: 1 });
     this.largeur = vue.width;
@@ -207,16 +217,55 @@ export class MoteurVue {
 
   // ------------------------------------------------------------ rendu
 
+  /**
+   * Fond de page, en deux temps (09/12/2026) : d'abord un aperçu (gardé sur l'appareil, sinon
+   * rendu en petit, ce qui est rapide), puis le rendu net. pdf.js garde la page analysée entre les
+   * deux rendus : le second ne refait que le dessin.
+   */
   private async rendreFond() {
+    const placer = (el: HTMLElement) => {
+      Object.assign(el.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%' });
+      this.monde.insertBefore(el, this.coucheTuiles);
+      return el;
+    };
+    let apercu: HTMLElement | null = null;
+    let urlApercu: string | null = null;
+    const enCache = await this.cacheApercu?.lire().catch(() => undefined);
+    if (this.detruit) return;
+    if (enCache) {
+      urlApercu = URL.createObjectURL(enCache);
+      const img = document.createElement('img');
+      img.src = urlApercu;
+      img.alt = '';
+      img.draggable = false;
+      apercu = placer(img);
+    } else {
+      const e = Math.min(COTE_APERCU / this.largeur, COTE_APERCU / this.hauteur, 2);
+      const vue = this.page.getViewport({ scale: e });
+      const petit = document.createElement('canvas');
+      petit.width = Math.floor(vue.width);
+      petit.height = Math.floor(vue.height);
+      await this.page.render({ canvas: petit, viewport: vue }).promise;
+      if (this.detruit) return;
+      apercu = placer(petit);
+      // Gardé pour la prochaine ouverture.
+      petit.toBlob((b) => b && this.cacheApercu?.ecrire(b), 'image/jpeg', 0.8);
+    }
+    this.conteneur.dataset.apercuPret = 'oui';
+
     const echelle = Math.min(MAX_FOND / this.largeur, MAX_FOND / this.hauteur, 2);
     const vue = this.page.getViewport({ scale: echelle });
     const canevas = document.createElement('canvas');
     canevas.width = Math.floor(vue.width);
     canevas.height = Math.floor(vue.height);
-    Object.assign(canevas.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%' });
-    await this.page.render({ canvas: canevas, viewport: vue }).promise;
+    try {
+      await this.page.render({ canvas: canevas, viewport: vue }).promise;
+    } finally {
+      if (urlApercu) URL.revokeObjectURL(urlApercu);
+    }
     if (this.detruit) return;
-    this.monde.insertBefore(canevas, this.coucheTuiles);
+    placer(canevas);
+    apercu?.remove();
     this.conteneur.dataset.fondPret = 'oui';
     this.planifierTuiles();
   }

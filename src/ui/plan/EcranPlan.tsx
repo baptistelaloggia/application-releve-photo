@@ -119,7 +119,6 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
     prisLe: Date,
     repereId: string | null,
     nomOrigine?: string,
-    tags: string[] = [],
     nettete?: number,
   ): Promise<Photo | null> {
     setEnAttente((n) => n + 1);
@@ -136,7 +135,6 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
             source,
             prisLe: source !== 'appli' && c.dateExif ? c.dateExif : prisLe,
             nomOrigine,
-            tags,
             nettete,
           },
           auteur,
@@ -160,7 +158,6 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
     prisLe: Date,
     repereId: string | null,
     nomOrigine?: string,
-    tags: string[] = [],
   ): Promise<Photo | null> {
     setEnAttente((n) => n + 1);
     const tache = file.current.then(async () => {
@@ -178,7 +175,6 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
             prisLe,
             nomOrigine,
             video: { extension, duree: m.duree },
-            tags,
           },
           auteur,
         );
@@ -872,9 +868,9 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
           calques={photosCalque(camera.repereId)}
           reference={referenceCalque(camera.repereId)}
           enAttente={enAttente}
-          surCapture={(photo, source, prisLe, tags, nettete) => enregistrerPhoto(photo, source, prisLe, camera.repereId, undefined, tags, nettete)}
+          surCapture={(photo, source, prisLe, nettete) => enregistrerPhoto(photo, source, prisLe, camera.repereId, undefined, nettete)}
           surModifie={() => setVersion((v) => v + 1)}
-          surVideo={(fichier, source, prisLe, tags, nom) => enregistrerVideo(fichier, source, prisLe, camera.repereId, nom, tags)}
+          surVideo={(fichier, source, prisLe) => enregistrerVideo(fichier, source, prisLe, camera.repereId)}
           surFermer={() => {
             if (camera.nouveau && camera.repereId) setARattacher(camera.repereId);
             // Local créé par l'appui long : sa fiche s'ouvre, pour le renommer.

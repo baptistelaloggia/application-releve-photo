@@ -51,9 +51,16 @@ await contexte.addInitScript(() => {
       }
     };
     dessiner();
-    setInterval(dessiner, 100);
+    // Arrêté avec la piste : sinon chaque ouverture de la visée ajoute un dessin flou en boucle, qui
+    // finit par saturer le navigateur (une seconde par accès aux fichiers).
+    const minuteur = setInterval(dessiner, 100);
     const flux = c.captureStream(15);
     const piste = flux.getVideoTracks()[0];
+    const arreter = piste.stop.bind(piste);
+    piste.stop = () => {
+      clearInterval(minuteur);
+      arreter();
+    };
     piste.getCapabilities = () => ({ torch: true, zoom: { min: 0.5, max: 4 } });
     piste.applyConstraints = async (r) => void window.__reglages.push(JSON.stringify(r));
     return flux;
@@ -94,8 +101,8 @@ try {
   await page.locator('.marqueur .marqueur-libelle', { hasText: 'CHAUFFERIE' }).click();
   await page.locator('.camera-declencheur:not([disabled])').waitFor({ timeout: 30_000 });
   await page.getByRole('button', { name: '🔦 Lampe' }).click();
-  await page.getByRole('button', { name: '⤢ 1×' }).click();
-  await page.getByRole('button', { name: '⤢ 0,5×' }).waitFor();
+  await page.getByRole('button', { name: '⤢ ×0,5' }).click();
+  await page.locator('button[aria-pressed="true"]', { hasText: '⤢ ×0,5' }).waitFor();
   const reglages = await page.evaluate(() => window.__reglages);
   assert.deepEqual(reglages, ['{"advanced":[{"torch":true}]}', '{"advanced":[{"zoom":0.5}]}']);
   await page.getByRole('button', { name: '🔦 Lampe' }).click(); // lampe éteinte
@@ -131,6 +138,21 @@ try {
   await page.getByRole('button', { name: 'Garder' }).click();
   await page.waitForFunction(() => !/enregistrement/.test(document.querySelector('.camera-compteur')?.textContent ?? ''), null, { timeout: 60_000 });
   assert.match(await page.locator('.camera-compteur').innerText(), /^2 prises/);
+  // Accès aux dernières photos depuis la visée (à la place de « Appareil du téléphone »).
+  await page.getByRole('button', { name: 'Dernières photos prises' }).click();
+  await page.locator('.camera .mosaique').waitFor();
+  assert.equal(await page.locator('.camera .mosaique .mosaique-case').count(), 2);
+  await capture('3b-dernieres');
+  await page.goBack(); // Retour : ferme la mosaïque, la visée reste ouverte
+  await page.locator('.camera .mosaique').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('.camera').count(), 1);
+  await page.goBack();
+  await page.locator('.camera').waitFor({ state: 'detached' });
+  // Réouverture : le grand angle (×0,5) est repris, la lampe éteinte reste éteinte.
+  await page.evaluate(() => (window.__reglages = []));
+  await page.locator('.marqueur .marqueur-libelle', { hasText: 'CHAUFFERIE' }).click();
+  await page.locator('button[aria-pressed="true"]', { hasText: '⤢ ×0,5' }).waitFor({ timeout: 10_000 });
+  assert.deepEqual(await page.evaluate(() => window.__reglages), ['{"advanced":[{"zoom":0.5}]}']);
   await page.goBack();
   await page.locator('.camera').waitFor({ state: 'detached' });
 
@@ -173,6 +195,7 @@ try {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: doigt });
   await page.waitForTimeout(800);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(1500); await capture('dbg-local');
   await page.locator('.camera-titre', { hasText: 'Local 01' }).waitFor({ timeout: 15_000 });
   await page.locator('.camera-declencheur:not([disabled])').waitFor({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Prendre la photo' }).click();

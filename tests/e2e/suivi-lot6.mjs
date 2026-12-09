@@ -2,8 +2,8 @@
 // Critère de validation du lot (CONCEPTION §A.8) : « même cadrage à 2 dates ».
 //   1. Une photo ancienne (30/10/2026, date lue dans l'EXIF) est placée sur un repère.
 //   2. Sans « repère de suivi », pas de calque ; une fois le repère désigné, la visée affiche
-//      cette photo en transparence (calque réglable, photo au choix). Tags actifs dans la visée,
-//      note vocale transcrite (reconnaissance vocale simulée) : commentaire et tags.
+//      cette photo en transparence (calque réglable, photo au choix). Note (commentaire au clavier)
+//      sur la dernière photo.
 //   3. La comparaison avant / après (rideau, côte à côte, frise des dates) s'ouvre depuis la fiche
 //      du repère et depuis la visionneuse ; le bouton Retour la ferme.
 //   4. La direction de prise de vue se saisit d'un appui sur le plan et se dessine en flèche.
@@ -139,24 +139,14 @@ try {
   await capture('1-calque');
   await page.getByRole('button', { name: /Calque du/ }).click(); // referme le choix
 
-  // Tags actifs : une puce, puis la liste complète (recherche « cal ») ; ils s'appliquent à la prise.
-  await page.getByRole('button', { name: /🏷 Tags/ }).click();
-  const barre = page.locator('.camera-tags');
-  await barre.getByRole('button', { name: 'Non conforme' }).click();
-  await barre.getByRole('button', { name: 'Tous les tags' }).click();
-  await page.getByLabel('Rechercher un tag').fill('cal');
-  await page.locator('.liste-tags').getByRole('button', { name: '☐ Calorifuge' }).click();
-  await capture('1b-liste-tags');
-  await page.locator('.liste-tags').getByRole('button', { name: 'OK' }).click();
-  await page.getByRole('button', { name: '🏷 Non conforme, Calorifuge' }).waitFor();
   await page.getByRole('button', { name: 'Prendre la photo' }).click();
   await page.waitForFunction(() => !/enregistrement/.test(document.querySelector('.camera-compteur')?.textContent ?? ''), null, { timeout: 60_000 });
-  // Note vocale sur la dernière photo : la phrase devient commentaire, « VC » s'ajoute aux tags.
-  await page.locator('.camera-derniere').getByRole('button', { name: '🎤 Note vocale' }).click();
-  await page.waitForTimeout(800);
-  await page.locator('.camera-derniere').getByRole('button', { name: /Arrêter/ }).click();
-  await page.locator('.camera-info', { hasText: '« VC non conforme, calorifuge absent » · tags : Non conforme, Calorifuge, VC' }).waitFor({ timeout: 15_000 });
-  await capture('1c-tags-note');
+  // Note sur la dernière photo : commentaire saisi au clavier, validé par Entrée.
+  await page.locator('.camera-derniere').getByRole('button', { name: '📝 Note' }).click();
+  await page.getByLabel('Commentaire de la dernière photo').fill('VC non conforme, calorifuge absent');
+  await page.getByLabel('Commentaire de la dernière photo').press('Enter');
+  await page.locator('.camera-note').waitFor({ state: 'detached' });
+  await capture('1c-note');
   await page.goBack(); // bouton Retour : fin des prises de vue
   await page.locator('.camera').waitFor({ state: 'detached' });
   // Repère existant : pas de fenêtre de rattachement (réservée aux nouveaux repères).
@@ -209,7 +199,7 @@ try {
   await page.goBack();
   await voile.waitFor({ state: 'detached' });
 
-  // Données : tags et commentaire de la photo du jour.
+  // Données : commentaire de la photo du jour.
   const photoDuJour = await page.evaluate(async () => {
     let d = await navigator.storage.getDirectory();
     for (const m of ['projets', `${new Date().getFullYear()}-T06_Suivi-fictif`, '_data', 'photos']) d = await d.getDirectoryHandle(m);
@@ -218,9 +208,8 @@ try {
       if (p.source === 'appli') return p;
     }
   });
-  assert.deepEqual(photoDuJour.tags, ['Non conforme', 'Calorifuge', 'VC']);
   assert.equal(photoDuJour.commentaire, 'VC non conforme, calorifuge absent');
-  assert.equal(photoDuJour.noteVocale.extension, 'wav');
+  assert.equal(photoDuJour.tags, undefined);
 
   // Données : la direction est enregistrée dans le JSON du repère.
   const visee = await page.evaluate(async () => {

@@ -125,11 +125,6 @@ try {
   await p.getByRole('dialog', { name: 'Annoter la photo' }).getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await p.locator('.editeur-annotations').waitFor({ state: 'detached' });
   await tel.capture('2a-annotee');
-  // Note vocale sur la même photo (micro factice de Chromium).
-  await derniere.getByRole('button', { name: '🎤 Note vocale' }).click();
-  await p.waitForTimeout(1500);
-  await derniere.getByRole('button', { name: /Arrêter/ }).click();
-  await derniere.getByRole('button', { name: '🎤 Note ✓' }).waitFor({ timeout: 10_000 });
   // Vidéo de 2 secondes.
   await p.getByRole('radio', { name: 'Vidéo' }).click();
   await p.getByRole('button', { name: 'Filmer' }).click();
@@ -147,12 +142,12 @@ try {
   assert.equal(await voile.getByRole('button', { name: 'Photo suivante' }).count(), 0);
   await voile.getByRole('button', { name: 'Photo précédente' }).click();
   await voile.locator('.photo-annotations').waitFor();
+  await voile.getByRole('button', { name: 'Détails et outils' }).click(); // détails cachés sur téléphone
   assert.match(await voile.innerText(), /Annotations : 1 V, 1 X, 1 bulle/);
   // Le V a bien été déplacé vers le haut (il était à mi-hauteur).
   const vY = await voile.locator('.photo-annotations path').first().evaluate((e) => Number(/M[\d.]+ ([\d.]+)/.exec(e.getAttribute('d'))[1]));
   const hImage = await voile.locator('.photo-annotations').evaluate((e) => e.viewBox.baseVal.height);
   assert.ok(vY / hImage < 0.42, `V déplacé (y relatif ${(vY / hImage).toFixed(2)})`);
-  await voile.locator('audio').waitFor();
   await tel.capture('2b-visionneuse');
   // Bouton Retour du téléphone : ferme la visionneuse, puis la fiche du local.
   await p.goBack();
@@ -239,7 +234,6 @@ try {
   console.log(`Local TGBT : ${tgbt.join(', ')}`);
   assert.deepEqual(tgbt.filter((n) => n && !/^0[1-3]\.jpg$/.test(n)).map((n) => n.replace(/\.(wav|m4a|webm|ogg|mp4)$/, '.son-ou-video')).sort(), [
     '03_annote.jpg',
-    '03_note.son-ou-video',
     '04.son-ou-video',
   ]);
   assert.equal(jpg.filter((l) => l.startsWith('_A-CLASSER/')).length, 8);

@@ -76,40 +76,25 @@ export async function retirerPhotosExportees(projetId: string, ids: Iterable<str
 }
 
 /**
- * Tags (20/11/2026) : favoris, tags récents et tags personnels, mémorisés sur l'appareil.
- * Les tags eux-mêmes sont enregistrés dans le JSON de chaque photo.
+ * Aperçu d'un plan (image réduite de la page), gardé sur l'appareil pour afficher le plan tout de
+ * suite à la réouverture, pendant que le rendu net se calcule (09/12/2026). Clé : empreinte du
+ * plan, donc un plan remplacé n'affiche jamais un ancien aperçu. Les 40 derniers seulement.
  */
-export interface MemoireTags {
-  favoris: string[];
-  recents: string[];
-  perso: string[];
+const APERCUS_MAX = 40;
+
+export async function lireApercuPlan(cle: string): Promise<Blob | undefined> {
+  try {
+    return await lireReglage<Blob>(`apercuPlan:${cle}`);
+  } catch {
+    return undefined;
+  }
 }
 
-const RECENTS_MAX = 30;
-
-export async function lireMemoireTags(): Promise<MemoireTags> {
-  return (await lireReglage<MemoireTags>('tags')) ?? { favoris: [], recents: [], perso: [] };
-}
-
-async function ecrireMemoireTags(m: MemoireTags): Promise<MemoireTags> {
-  await ecrireReglage('tags', m);
-  return m;
-}
-
-/** Tags utilisés : ils passent en tête des récents. */
-export async function noterTagsUtilises(tags: string[]): Promise<MemoireTags> {
-  const m = await lireMemoireTags();
-  const recents = [...tags, ...m.recents.filter((t) => !tags.includes(t))].slice(0, RECENTS_MAX);
-  return ecrireMemoireTags({ ...m, recents });
-}
-
-export async function basculerTagFavori(tag: string): Promise<MemoireTags> {
-  const m = await lireMemoireTags();
-  const favoris = m.favoris.includes(tag) ? m.favoris.filter((t) => t !== tag) : [...m.favoris, tag];
-  return ecrireMemoireTags({ ...m, favoris });
-}
-
-export async function ajouterTagPerso(tag: string): Promise<MemoireTags> {
-  const m = await lireMemoireTags();
-  return m.perso.includes(tag) ? m : ecrireMemoireTags({ ...m, perso: [...m.perso, tag] });
+export async function ecrireApercuPlan(cle: string, image: Blob): Promise<void> {
+  const liste = ((await lireReglage<string[]>('apercusPlans')) ?? []).filter((c) => c !== cle);
+  liste.push(cle);
+  const db = await ouvrirBase();
+  for (const ancienne of liste.splice(0, Math.max(0, liste.length - APERCUS_MAX))) await db.delete('reglages', `apercuPlan:${ancienne}`);
+  await ecrireReglage(`apercuPlan:${cle}`, image);
+  await ecrireReglage('apercusPlans', liste);
 }

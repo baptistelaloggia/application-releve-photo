@@ -1,6 +1,6 @@
 /**
- * Transcription des notes vocales (20/11/2026) : la phrase dictée devient le commentaire de la
- * photo, et les tags qu'elle cite sont ajoutés (domaine/tags.ts, tagsDansPhrase).
+ * Dictée du commentaire (« 🎙 Dicter ») : la phrase dictée s'ajoute au commentaire de la photo.
+ * Les notes vocales enregistrées et les tags ont été retirés le 09/12/2026.
  *
  * Elle passe par la reconnaissance vocale du navigateur (Web Speech API, Chrome et Edge) : Chrome
  * envoie le son à son service de reconnaissance (serveurs Google). C'est un service en ligne tiers,

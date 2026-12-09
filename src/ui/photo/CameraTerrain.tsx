@@ -26,10 +26,11 @@ import {
 } from '../../photo/enregistrement';
 import { retirerPhotosExportees } from '../../stockage/registre';
 import { texteErreur } from '../commun';
+import { useRetour } from '../retour';
 import { EditeurAnnotations } from './EditeurAnnotations';
-import { BarreTags } from './BarreTags';
 import { Miniature } from './Miniature';
-import { appliquerPhrase, BoutonDicter, BoutonNoteVocale, compteRenduPhrase } from './NoteVocale';
+import { MosaiquePhotos } from './MosaiquePhotos';
+import { appliquerPhrase, BoutonDicter, compteRenduPhrase } from './Dictee';
 
 interface Props {
   espace: EspaceProjet;
@@ -38,12 +39,12 @@ interface Props {
   titre: string;
   /** Photos en cours de compression et d'enregistrement. */
   enAttente: number;
-  /** Enregistre une photo avec les tags actifs ; renvoie la photo enregistrée (null en cas d'échec). */
-  surCapture: (photo: Blob, source: 'appli' | 'appareil', prisLe: Date, tags: string[], nettete?: number) => Promise<Photo | null>;
+  /** Enregistre une photo ; renvoie la photo enregistrée (null en cas d'échec). */
+  surCapture: (photo: Blob, source: 'appli' | 'appareil', prisLe: Date, nettete?: number) => Promise<Photo | null>;
   /** Après la suppression d'une photo floue depuis la visée. */
   surModifie?: () => void;
-  /** Enregistre une vidéo avec les tags actifs. */
-  surVideo: (video: Blob, source: 'appli' | 'appareil', prisLe: Date, tags: string[], nomOrigine?: string) => Promise<Photo | null>;
+  /** Enregistre une vidéo. */
+  surVideo: (video: Blob, source: 'appli' | 'appareil', prisLe: Date) => Promise<Photo | null>;
   surFermer: () => void;
   /** Reçoit la fonction de fermeture (pour le bouton Retour du téléphone). */
   fermeture?: MutableRefObject<(() => void) | null>;
@@ -59,10 +60,34 @@ type Mode = 'photo' | 'video';
 
 /**
  * Visée plein écran : déclencheur, rafale, mode vidéo, retour au plan.
- * Après une prise de vue, deux raccourcis sur la dernière : « Annoter » et « Note vocale ».
+ * Après une prise de vue, trois raccourcis sur la dernière : « Annoter », « Note » (commentaire au
+ * clavier) et « Dicter ». Les outils (lampe, flash, ×0,5) sont en bas à droite, sous le pouce.
  */
-/** Durée pendant laquelle une photo nette reste figée à l'écran, pour vérification. */
-const DUREE_REVUE = 1500;
+/** Durée pendant laquelle une photo nette reste figée à l'écran, pour vérification (09/12/2026 : 3 s). */
+const DUREE_REVUE = 3000;
+
+/** Lampe, flash et grand angle : le dernier choix est repris à l'ouverture (préférence de l'appareil). */
+interface OptionsCamera {
+  torche: boolean;
+  flash: boolean;
+  grandAngle: boolean;
+}
+const CLE_OPTIONS = 'releve.camera.options';
+function lireOptions(): OptionsCamera {
+  try {
+    const o = JSON.parse(localStorage.getItem(CLE_OPTIONS) ?? '{}') as Partial<OptionsCamera>;
+    return { torche: o.torche === true, flash: o.flash === true, grandAngle: o.grandAngle === true };
+  } catch {
+    return { torche: false, flash: false, grandAngle: false };
+  }
+}
+function ecrireOptions(o: Partial<OptionsCamera>) {
+  try {
+    localStorage.setItem(CLE_OPTIONS, JSON.stringify({ ...lireOptions(), ...o }));
+  } catch {
+    // Stockage indisponible (navigation privée…) : le choix vaut pour cette ouverture seulement.
+  }
+}
 
 /** Photo qui vient d'être prise, figée à l'écran avec le verdict de netteté. */
 interface Revue {
@@ -81,10 +106,15 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
   const [objectifs, setObjectifs] = useState<MediaDeviceInfo[]>([]);
   const [capacites, setCapacites] = useState<Appareil['capacites'] | null>(null);
   const [torche, setTorche] = useState(false);
-  const [flash, setFlash] = useState(false);
+  const [flash, setFlash] = useState(() => lireOptions().flash);
   const [grandAngle, setGrandAngle] = useState(false);
+  /** Lampe et zoom mémorisés : réappliqués une fois par ouverture, dès que la caméra les annonce. */
+  const reapplique = useRef({ torche: false, zoom: false });
   const [sombre, setSombre] = useState(false);
-  const [diagnostic, setDiagnostic] = useState(false);
+  const [mosaique, setMosaique] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  useRetour(mosaique, () => setMosaique(false), 3);
+  useRetour(note !== null, () => void enregistrerNote(), 4);
   const [revue, setRevue] = useState<Revue | null>(null);
   const toileRevue = useRef<HTMLCanvasElement>(null);
   const numeroRevue = useRef(0);
@@ -95,9 +125,6 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
   const [eclair, setEclair] = useState(false);
   const [mode, setMode] = useState<Mode>('photo');
   const [derniere, setDerniere] = useState<Photo | null>(null);
-  // Tags actifs (20/11/2026) : appliqués à toutes les prises suivantes (groupe de photos).
-  const [tagsActifs, setTagsActifs] = useState<string[]>([]);
-  const [barreTags, setBarreTags] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
   // Calque (repère de suivi) : photo choisie en transparence, la plus récente d'un jour précédent d'office.
   const [calqueId, setCalqueId] = useState<string | null>(reference?.id ?? null);
@@ -143,6 +170,7 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
         setCapacites(a.capacites);
         setTorche(false);
         setGrandAngle(false);
+        reapplique.current = { torche: false, zoom: false };
         if (video.current) {
           video.current.srcObject = a.flux;
           void video.current.play().then(() => {
@@ -179,6 +207,25 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
     [],
   );
 
+  // Dernier mode utilisé (lampe, ×0,5) : réappliqué dès que la caméra l'annonce.
+  useEffect(() => {
+    const a = appareil.current;
+    if (!a || !capacites) return;
+    const o = lireOptions();
+    if (o.torche && capacites.torche && !reapplique.current.torche) {
+      reapplique.current.torche = true;
+      void regler(a, { torche: true })
+        .then(() => setTorche(true))
+        .catch(() => undefined);
+    }
+    if (o.grandAngle && capacites.zoom && capacites.zoom.min < 1 && !reapplique.current.zoom) {
+      reapplique.current.zoom = true;
+      void regler(a, { zoom: capacites.zoom.min })
+        .then(() => setGrandAngle(true))
+        .catch(() => undefined);
+    }
+  }, [capacites]);
+
   // Messages passagers : effacés au bout de 5 s.
   useEffect(() => {
     if (!info) return;
@@ -202,6 +249,7 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
     try {
       await regler(appareil.current, { torche: !torche });
       setTorche(!torche);
+      ecrireOptions({ torche: !torche });
     } catch {
       setInfo("La lampe n'a pas pu être allumée sur ce téléphone.");
     }
@@ -215,6 +263,7 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
       try {
         await regler(a, { zoom: grandAngle ? 1 : a.capacites.zoom.min });
         setGrandAngle(!grandAngle);
+        ecrireOptions({ grandAngle: !grandAngle });
       } catch {
         setInfo("Le grand angle n'a pas pu être activé.");
       }
@@ -224,12 +273,32 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
     const i = objectifs.findIndex((o) => o.deviceId === a.objectif);
     const suivant = objectifs[(i + 1) % objectifs.length];
     retenirObjectif(suivant.deviceId);
+    ecrireOptions({ grandAngle: suivant.deviceId !== objectifs[0].deviceId });
     setObjectif(suivant.deviceId);
   }
-  const numeroObjectif = objectifs.findIndex((o) => o.deviceId === appareil.current?.objectif) + 1;
+  /** Sans zoom au-dessous de 1 : le grand angle est un autre objectif arrière (le premier est l'objectif principal). */
+  const autreObjectif = objectifs.findIndex((o) => o.deviceId === appareil.current?.objectif) > 0;
+  const zoomGrandAngle = !!capacites?.zoom && capacites.zoom.min < 1;
+  const grandAngleActif = zoomGrandAngle ? grandAngle : autreObjectif;
+
+  /** Commentaire de la dernière photo, saisi au clavier : enregistré à la fermeture de la note. */
+  async function enregistrerNote() {
+    const texte = note;
+    setNote(null);
+    if (texte === null || !derniere) return;
+    const actuelle = espace.photos.find((p) => p.id === derniere.id);
+    if (!actuelle || (actuelle.commentaire ?? '') === texte.trim()) return;
+    try {
+      await espace.commenterPhoto(derniere.id, texte.trim());
+      setDerniere(espace.photos.find((p) => p.id === derniere.id) ?? derniere);
+      await retirerPhotosExportees(espace.projet.id, [derniere.id]);
+    } catch (e) {
+      setErreur(texteErreur(e));
+    }
+  }
 
   /** Fige la photo qui vient d'être prise et vérifie qu'elle n'est pas floue. */
-  async function montrerRevue(blob: Blob, prisLe: Date, tags: string[]) {
+  async function montrerRevue(blob: Blob, prisLe: Date) {
     const numero = ++numeroRevue.current;
     let analyse: AnalysePhoto | null = null;
     try {
@@ -249,7 +318,7 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
     } catch {
       // Image illisible ici : enregistrée sans contrôle.
     }
-    const photo = surCapture(blob, 'appli', prisLe, tags, analyse?.nettete);
+    const photo = surCapture(blob, 'appli', prisLe, analyse?.nettete);
     suivre(photo);
     if (numero !== numeroRevue.current) return;
     setRevue({ numero, analyse, photo });
@@ -274,7 +343,7 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
     }
   }
 
-  /** La dernière prise de vue, une fois enregistrée, reçoit les raccourcis « Annoter » et « Note vocale ». */
+  /** La dernière prise de vue, une fois enregistrée, reçoit les raccourcis « Annoter », « Note » et « Dicter ». */
   const suivre = (p: Promise<Photo | null>) => void p.then((ph) => ph && setDerniere(ph));
 
   function declencher() {
@@ -288,7 +357,7 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
       try {
         if (!appareil.current || !video.current) return;
         const photo = await prendrePhoto(appareil.current, video.current, flash);
-        await montrerRevue(photo, prisLe, tagsActifs);
+        await montrerRevue(photo, prisLe);
         setPrises((n) => n + 1);
       } catch (e) {
         setErreur(texteErreurCamera(e));
@@ -350,7 +419,7 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
     try {
       const { fichier } = await e.rec.arreter();
       if (fichier.size) {
-        const p = surVideo(fichier, 'appli', e.prisLe, tagsActifs);
+        const p = surVideo(fichier, 'appli', e.prisLe);
         file.current = file.current.then(() => p.then(() => undefined));
         suivre(p);
         setPrises((n) => n + 1);
@@ -363,6 +432,7 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
   // Fermer la visée seulement quand les prises demandées sont enregistrées.
   const fermer = async () => {
     await arreterVideo();
+    if (note !== null) await enregistrerNote();
     void file.current.then(surFermer);
   };
   if (fermeture) fermeture.current = () => void fermer();
@@ -424,32 +494,28 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
           </button>
         )}
         {capacites?.flash && (
-          <button className={`petit${flash ? ' actif' : ''}`} aria-pressed={flash} onClick={() => setFlash(!flash)} title="Flash à la prise de vue">
+          <button
+            className={`petit${flash ? ' actif' : ''}`}
+            aria-pressed={flash}
+            onClick={() => {
+              setFlash(!flash);
+              ecrireOptions({ flash: !flash });
+            }}
+            title="Flash à la prise de vue"
+          >
             ⚡ Flash
           </button>
         )}
-        {capacites?.zoom && capacites.zoom.min < 1 ? (
-          <button className={`petit${grandAngle ? ' actif' : ''}`} aria-pressed={grandAngle} onClick={() => void basculerGrandAngle()} title="Grand angle">
-            {grandAngle ? '⤢ 0,5×' : '⤢ 1×'}
+        {(zoomGrandAngle || objectifs.length > 1) && (
+          <button
+            className={`petit${grandAngleActif ? ' actif' : ''}`}
+            aria-pressed={grandAngleActif}
+            onClick={() => void basculerGrandAngle()}
+            title="Grand angle (zoom ×0,5)"
+          >
+            ⤢ ×0,5
           </button>
-        ) : (
-          objectifs.length > 1 && (
-            <button className="petit" onClick={() => void basculerGrandAngle()} title="Changer d'objectif (grand angle)">
-              ⤢ Objectif {numeroObjectif || 1}/{objectifs.length}
-            </button>
-          )
         )}
-        <button className="petit" aria-pressed={diagnostic} onClick={() => setDiagnostic(!diagnostic)} title="Ce que le navigateur annonce de la caméra">
-          ⓘ Caméra
-        </button>
-        <button
-          className={`petit${tagsActifs.length ? ' actif' : ''}`}
-          aria-pressed={barreTags}
-          onClick={() => setBarreTags(!barreTags)}
-          title="Tags appliqués aux prochaines prises de vue"
-        >
-          🏷 {tagsActifs.length ? tagsActifs.join(', ') : 'Tags'}
-        </button>
         {calques.length > 0 && (
           <button
             className="petit"
@@ -472,12 +538,6 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
           />
         )}
       </div>
-      {barreTags && (
-        <div className="camera-tags">
-          <BarreTags sombre selection={tagsActifs} surChange={setTagsActifs} />
-          <span className="petit-texte">Ces tags s'appliquent aux prochaines prises de vue.</span>
-        </div>
-      )}
       {choixCalque && (
         <div className="camera-choix-calque" role="group" aria-label="Photo en calque">
           <button className={`petit${calqueId === null ? ' actif' : ''}`} onClick={() => setCalqueId(null)}>
@@ -510,40 +570,22 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
         </div>
       )}
       {info && <div className="camera-info" role="status">{info}</div>}
-      {diagnostic && (
-        <div className="camera-diagnostic" role="status" onClick={() => setDiagnostic(false)}>
-          <strong>Caméra annoncée par le navigateur</strong>
-          <div>Lampe : {capacites?.torche ? 'oui' : 'non'} · Flash : {capacites?.flash ? 'oui' : 'non'} · Zoom : {capacites?.zoom ? `${capacites.zoom.min}× à ${capacites.zoom.max}×` : 'non'}</div>
-          <div>Objectifs : {objectifs.map((o, i) => `${i + 1}. ${o.label || 'sans nom'}`).join(' ; ') || 'aucun'}</div>
-          <div className="mono">Piste : {appareil.current?.diagnostic.piste}</div>
-          <div className="mono">Photo : {appareil.current?.diagnostic.photo}</div>
-          <div className="mono">{navigator.userAgent}</div>
-        </div>
-      )}
       {erreur && <div className="camera-erreur">{erreur}</div>}
       {derniere && !tournage && (
         <div className="camera-derniere">
-          <span>Dernière {derniere.type === 'video' ? 'vidéo' : 'photo'} :</span>
+          <span className="visuellement-cache">Dernière {derniere.type === 'video' ? 'vidéo' : 'photo'} :</span>
           {derniere.type !== 'video' && (
             <button className="petit" onClick={() => setAnnoter(espace.photos.find((p) => p.id === derniere.id) ?? derniere)}>
               ✏️ Annoter
             </button>
           )}
-          <BoutonNoteVocale
-            libelle={espace.photos.find((p) => p.id === derniere.id)?.noteVocale ? '🎤 Note ✓' : '🎤 Note vocale'}
-            surEnregistre={async (note, transcription) => {
-              try {
-                await espace.enregistrerNoteVocale(derniere.id, note, auteur);
-                // Phrase transcrite : commentaire de la photo, et tags reconnus ajoutés.
-                const r = await appliquerPhrase(espace, derniere.id, transcription.texte);
-                setDerniere(espace.photos.find((p) => p.id === derniere.id) ?? derniere);
-                if (r.phrase || transcription.erreur) setInfo(compteRenduPhrase(r, transcription.erreur));
-                await retirerPhotosExportees(espace.projet.id, [derniere.id]);
-              } catch (e) {
-                setErreur(texteErreur(e));
-              }
-            }}
-          />
+          <button
+            className={`petit${espace.photos.find((p) => p.id === derniere.id)?.commentaire ? ' actif' : ''}`}
+            aria-pressed={note !== null}
+            onClick={() => (note === null ? setNote(espace.photos.find((p) => p.id === derniere.id)?.commentaire ?? '') : void enregistrerNote())}
+          >
+            📝 Note
+          </button>
           <BoutonDicter
             surPhrase={async (texte, erreurDictee) => {
               try {
@@ -555,6 +597,26 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
                 setErreur(texteErreur(e));
               }
             }}
+          />
+        </div>
+      )}
+      {note !== null && derniere && (
+        <div className="camera-note">
+          <textarea
+            autoFocus
+            rows={3}
+            enterKeyHint="done"
+            aria-label="Commentaire de la dernière photo"
+            placeholder="Commentaire de la photo (Entrée pour valider)"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void enregistrerNote();
+              }
+            }}
+            onBlur={() => void enregistrerNote()}
           />
         </div>
       )}
@@ -591,26 +653,31 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
         ) : (
           <button className="camera-declencheur" aria-label="Prendre la photo" disabled={!pret} onClick={declencher} />
         )}
-        <label className="camera-natif" title="Appareil photo du téléphone">
-          Appareil du téléphone
-          <input
-            type="file"
-            accept={enVideo ? 'video/*' : 'image/*'}
-            capture="environment"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) {
-                const prisLe = new Date(f.lastModified || Date.now());
-                suivre(
-                  enVideo || f.type.startsWith('video/') ? surVideo(f, 'appareil', prisLe, tagsActifs, f.name) : surCapture(f, 'appareil', prisLe, tagsActifs),
-                );
-                setPrises((n) => n + 1);
-              }
-              e.target.value = '';
-            }}
-          />
-        </label>
+        <button
+          className="camera-dernieres"
+          aria-label="Dernières photos prises"
+          disabled={!espace.photos.length}
+          onClick={() => setMosaique(true)}
+        >
+          {derniere || espace.photos.length ? (
+            <Miniature espace={espace} photo={derniere ?? recente(espace.photos)!} taille={56} />
+          ) : (
+            '▦'
+          )}
+        </button>
       </div>
+      {mosaique && (
+        <MosaiquePhotos
+          espace={espace}
+          auteur={auteur}
+          recentes
+          surFermer={() => setMosaique(false)}
+          surModifie={() => {
+            setDerniere((d) => (d ? (espace.photos.find((p) => p.id === d.id) ?? null) : d));
+            surModifie?.();
+          }}
+        />
+      )}
       {annoter && (
         <div className="camera-annoter">
           <EditeurAnnotations
@@ -627,4 +694,9 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
       )}
     </div>
   );
+}
+
+/** Photo la plus récente (par date de prise de vue). */
+function recente(photos: Photo[]): Photo | undefined {
+  return photos.reduce<Photo | undefined>((r, p) => (!r || p.prisLe > r.prisLe ? p : r), undefined);
 }

@@ -2,14 +2,13 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { elementsSvg, resumeAnnotations } from '../../domaine/annotations';
 import type { Photo } from '../../domaine/types';
 import type { EspaceProjet } from '../../projet/EspaceProjet';
-import { dureeLisible, mimeNote } from '../../photo/enregistrement';
+import { dureeLisible } from '../../photo/enregistrement';
 import { retirerPhotosExportees } from '../../stockage/registre';
-import { tailleLisible, texteErreur } from '../commun';
+import { texteErreur } from '../commun';
 import { SEUIL_FLOU } from '../../photo/nettete';
 import { ComparaisonPhotos } from './ComparaisonPhotos';
 import { EditeurAnnotations } from './EditeurAnnotations';
-import { BarreTags } from './BarreTags';
-import { appliquerPhrase, BoutonDicter, BoutonNoteVocale, compteRenduPhrase } from './NoteVocale';
+import { appliquerPhrase, BoutonDicter, compteRenduPhrase } from './Dictee';
 
 interface Props {
   espace: EspaceProjet;
@@ -33,7 +32,7 @@ interface Props {
  * Photo ou vidéo en grand. On passe à la précédente ou à la suivante par les flèches sur les côtés,
  * en balayant du doigt, ou par les touches ← → du clavier.
  */
-export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, surFermer, surModifie, annoterDesLOuverture, auteur, epure }: Props) {
+export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, surFermer, surModifie, annoterDesLOuverture, epure }: Props) {
   // Photo en grand (10/12/2026) : sur téléphone, les détails sont cachés (glisser vers le haut ou « ⓘ ») ;
   // sur PC (grand écran), ils restent affichés sous la photo, sauf depuis la mosaïque.
   const [details, setDetails] = useState(!epure && window.innerWidth >= 900);
@@ -46,7 +45,7 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
   // Toujours l'état le plus récent (après annotation ou note vocale).
   const photo = base ? (espace.photos.find((p) => p.id === base.id) ?? base) : undefined;
   const [src, setSrc] = useState<string | null>(null);
-  const [audio, setAudio] = useState<string | null>(null);
+  const debutPanneau = useRef<{ x: number; y: number } | null>(null);
   const [commentaire, setCommentaire] = useState(photo?.commentaire ?? '');
   const [erreur, setErreur] = useState<string | null>(null);
   const [annoter, setAnnoter] = useState(!!annoterDesLOuverture);
@@ -234,30 +233,6 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [espace, photo?.id, photo?.fichier]);
 
-  const cleNote = photo?.noteVocale ? `${photo.fichier}|${photo.noteVocale.enregistreLe}` : '';
-  useEffect(() => {
-    setAudio(null);
-    if (!photo?.noteVocale) return;
-    let url: string | null = null;
-    let annule = false;
-    const extension = photo.noteVocale.extension;
-    void espace
-      .lireNoteVocale(photo)
-      .then((b) => {
-        if (annule) return;
-        if (!b) return setAudio('absente');
-        // Type précisé d'après l'extension : un fichier lu sur le serveur n'en porte pas toujours.
-        url = URL.createObjectURL(new Blob([b], { type: mimeNote(extension) }));
-        setAudio(url);
-      })
-      .catch(() => !annule && setAudio('absente'));
-    return () => {
-      annule = true;
-      if (url) URL.revokeObjectURL(url);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [espace, cleNote]);
-
   useEffect(() => {
     const clavier = (e: KeyboardEvent) => {
       if (annoter || (e.target as HTMLElement).closest?.('textarea, input')) return;
@@ -397,19 +372,29 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
           </button>
         </div>
       </div>
-      {details && <div className="photo-infos">
+      {details && <div
+        className="photo-infos"
+        onTouchStart={(e) => {
+          const t = e.touches[0];
+          debutPanneau.current = e.currentTarget.scrollTop <= 0 && !(e.target as HTMLElement).closest('textarea, input') ? { x: t.clientX, y: t.clientY } : null;
+        }}
+        onTouchEnd={(e) => {
+          const d = debutPanneau.current;
+          debutPanneau.current = null;
+          const t = e.changedTouches[0];
+          // Glisser vers le bas sur les détails : retour à la photo seule.
+          if (d && t.clientY - d.y > 60 && Math.abs(t.clientX - d.x) < t.clientY - d.y) setDetails(false);
+        }}
+      >
+        <div className="poignee" aria-hidden="true" onClick={() => setDetails(false)} />
         <div className="titre-projet">
           <div>
             <strong>{repere ? repere.numero : 'Panier à classer'}</strong>{' '}
             <span className="discret">
               {video ? `Vidéo ${dureeLisible(photo.duree ?? 0)} · ` : ''}
-              {new Date(photo.prisLe).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · {photo.prisPar} ·{' '}
-              {photo.largeur} × {photo.hauteur} · {tailleLisible(photo.taille)}
+              {new Date(photo.prisLe).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · {photo.prisPar}
             </span>
             <div className="discret mono petit-texte">{photo.fichier.split('/').pop()}</div>
-          </div>
-          <div className="boutons">
-            <button onClick={surFermer}>Fermer</button>
           </div>
         </div>
         <div className="boutons">
@@ -428,57 +413,8 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
               {original ? 'Voir les annotations' : "Voir l'original"}
             </button>
           )}
-          <BoutonNoteVocale
-            libelle={photo.noteVocale ? '🎤 Réenregistrer la note' : '🎤 Note vocale'}
-            surEnregistre={(note, transcription) =>
-              agir(async () => {
-                await espace.enregistrerNoteVocale(photo.id, note, auteur ?? photo.prisPar);
-                // Phrase transcrite : ajoutée au commentaire ; les tags qu'elle cite sont ajoutés.
-                const r = await appliquerPhrase(espace, photo.id, transcription.texte);
-                setCommentaire(espace.photos.find((p) => p.id === photo.id)?.commentaire ?? commentaire);
-                if (r.phrase || transcription.erreur) setInfoDictee(compteRenduPhrase(r, transcription.erreur));
-                await aRenvoyer(photo.id);
-              })
-            }
-          />
         </div>
         {!video && !!photo.annotations?.length && <p className="discret petit-texte">Annotations : {resumeAnnotations(photo.annotations)}</p>}
-        <BarreTags
-          key={photo.id}
-          selection={photo.tags ?? []}
-          surChange={(tags) =>
-            void agir(async () => {
-              await espace.etiqueterPhoto(photo.id, tags);
-              await aRenvoyer(photo.id);
-            })
-          }
-        />
-        {photo.noteVocale && (
-          <div className="note-vocale">
-            {audio === 'absente' ? (
-              <span className="texte-erreur">
-                Fichier de la note vocale absent ({photo.fichier.split('/').pop()?.replace(/\.[^.]+$/, '')}_note.{photo.noteVocale.extension}) : la
-                note n'a pas été transmise. Sur le téléphone, renvoyez la visite (la photo repart avec sa note).
-              </span>
-            ) : audio ? (
-              <audio
-                key={audio}
-                src={audio}
-                controls
-                preload="metadata"
-                onError={() => setErreur(`Note vocale illisible par ce navigateur (format ${photo.noteVocale?.extension}).`)}
-              />
-            ) : (
-              <span className="discret">Chargement de la note…</span>
-            )}
-            <button
-              className="petit discret"
-              onClick={() => confirm('Supprimer la note vocale ?') && void agir(() => espace.enregistrerNoteVocale(photo.id, null, auteur ?? photo.prisPar))}
-            >
-              Supprimer la note
-            </button>
-          </div>
-        )}
         <label>
           <span className="titre-commentaire">
             Commentaire

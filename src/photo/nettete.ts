@@ -9,11 +9,15 @@
  * pas), grain soustrait (mesuré sur les cases les plus unies).
  * Essais sur images de synthèse (3 000 px de large) : nette 100, flou de 2 px 78, de 4 px 50,
  * de 8 px 24 ; très sombre et très bruitée : 0. Seuil à confirmer sur vos photos [À VÉRIFIER].
+ * Complété le 10/12/2026 par la largeur des bords (largeurBords), qui repère le flou de bougé :
+ * la note retenue est la plus basse des deux ; bords de 6 px ou plus : photo floue.
  */
 
 export interface AnalysePhoto {
   /** Netteté, de 0 (très floue) à 100 (très nette). */
   nettete: number;
+  /** Largeur des bords francs, en pixels de l'image analysée. */
+  bords: number;
   /** Luminosité moyenne, de 0 (noir) à 255 (blanc). */
   luminosite: number;
   floue: boolean;
@@ -29,6 +33,44 @@ const CASES = 6;
 export const COTE_ANALYSE = 640;
 
 /** Analyse une image RGBA (ImageData ou équivalent). Fonction pure, testée. */
+/**
+ * Largeur moyenne des bords francs (méthode de Marziliano), mesurée séparément à l'horizontale
+ * et à la verticale, en pixels de l'image analysée (640 px). Le flou de bougé étale les bords dans
+ * le sens du mouvement : on retient le sens le plus étalé. Photo nette : 1 à 2 px.
+ */
+export function largeurBords(gris: Float32Array, largeur: number, hauteur: number): number {
+  const mesurer = (n: number, m: number, index: (i: number, j: number) => number) => {
+    // Seuil : bords les plus marqués (5 % des gradients les plus forts).
+    const grads: number[] = [];
+    for (let j = 2; j < m - 2; j += 2) for (let i = 2; i < n - 2; i += 2) grads.push(Math.abs(gris[index(i + 1, j)] - gris[index(i - 1, j)]));
+    grads.sort((a, b) => a - b);
+    const seuil = Math.max(6, grads[Math.floor(grads.length * 0.95)] ?? 0);
+    const largeurs: number[] = [];
+    for (let j = 2; j < m - 2; j++) {
+      for (let i = 2; i < n - 2; i++) {
+        const g = gris[index(i + 1, j)] - gris[index(i - 1, j)];
+        const a = Math.abs(g);
+        if (a < seuil) continue;
+        if (a < Math.abs(gris[index(i, j)] - gris[index(i - 2, j)]) || a <= Math.abs(gris[index(i + 2, j)] - gris[index(i, j)])) continue;
+        const sens = Math.sign(g);
+        const tol = a * 0.04;
+        let gauche = i;
+        while (gauche > 1 && sens * (gris[index(gauche, j)] - gris[index(gauche - 1, j)]) > tol && i - gauche < 40) gauche--;
+        let droite = i;
+        while (droite < n - 2 && sens * (gris[index(droite + 1, j)] - gris[index(droite, j)]) > tol && droite - i < 40) droite++;
+        largeurs.push(droite - gauche);
+      }
+    }
+    if (largeurs.length < 30) return null;
+    largeurs.sort((a, b) => a - b);
+    return largeurs[Math.floor(largeurs.length / 2)];
+  };
+  const lx = mesurer(largeur, hauteur, (i, j) => j * largeur + i);
+  const ly = mesurer(hauteur, largeur, (i, j) => i * largeur + j);
+  if (lx === null && ly === null) return 99;
+  return Math.max(lx ?? 0, ly ?? 0);
+}
+
 export function analyserPixels(rgba: ArrayLike<number>, largeur: number, hauteur: number): AnalysePhoto {
   const n = largeur * hauteur;
   const gris = new Float32Array(n);
@@ -105,7 +147,12 @@ export function analyserPixels(rgba: ArrayLike<number>, largeur: number, hauteur
   const rapport = v1 < 4 || v1 < grain ? 1 : v1 / v2;
   // Rapport ramené à 0–100 (1 : aucune perte au flou volontaire, donc photo floue).
   const nettete = Math.max(0, Math.min(100, Math.round(25 * Math.log2(rapport))));
-  return { nettete, luminosite: Math.round(luminosite), floue: nettete < SEUIL_FLOU, sombre: luminosite < SEUIL_SOMBRE };
+  // Seconde mesure (10/12/2026) : largeur des bords. Une photo de sous-sol bougée, sombre et
+  // granuleuse obtenait 57 au premier critère ; ses bords mesurent 9 px (nette : 3 à 4 px).
+  const bords = largeurBords(fin, largeur, hauteur);
+  const noteBords = Math.max(0, Math.min(100, Math.round(100 - (bords - 3) * 16.7)));
+  const note = Math.min(nettete, noteBords);
+  return { nettete: note, bords, luminosite: Math.round(luminosite), floue: note < SEUIL_FLOU, sombre: luminosite < SEUIL_SOMBRE };
 }
 
 /** Analyse une image déjà décodée (réduite au besoin). */

@@ -11,6 +11,8 @@ interface Props {
   auteur: string;
   /** Niveau affiché à l'ouverture (identifiant) ; absent : tout le projet. */
   niveauInitial?: string | null;
+  /** Depuis l'appareil photo : toutes les photos en une grille, les plus récentes d'abord. */
+  recentes?: boolean;
   surFermer: () => void;
   surModifie: () => void;
 }
@@ -29,7 +31,7 @@ export const estFloue = (p: Photo) => p.nettete !== undefined && p.nettete < SEU
  * ouvre la photo en plein écran, sans menus ; « ⓘ » affiche ses détails. Le bouton Retour du
  * téléphone ferme la photo, puis la mosaïque.
  */
-export function MosaiquePhotos({ espace, auteur, niveauInitial = null, surFermer, surModifie }: Props) {
+export function MosaiquePhotos({ espace, auteur, niveauInitial = null, recentes = false, surFermer, surModifie }: Props) {
   const [filtre, setFiltre] = useState<string>(niveauInitial ?? 'tout');
   const [floues, setFloues] = useState(false);
   const [ouverte, setOuverte] = useState<{ photos: Photo[]; index: number } | null>(null);
@@ -45,6 +47,10 @@ export function MosaiquePhotos({ espace, auteur, niveauInitial = null, surFermer
   }, []);
 
   const groupes = useMemo(() => {
+    if (recentes) {
+      const photos = [...espace.photos].sort((a, b) => b.prisLe.localeCompare(a.prisLe));
+      return photos.length ? [{ cle: 'recentes', titre: 'Dernières photos', photos }] : [];
+    }
     const parNiveau = new Map<string, Photo[]>();
     const panier: Photo[] = [];
     for (const p of espace.photos) {
@@ -99,7 +105,7 @@ export function MosaiquePhotos({ espace, auteur, niveauInitial = null, surFermer
         <button className="mosaique-fermer" onClick={surFermer} aria-label="Fermer la mosaïque">
           ✕
         </button>
-        {[{ cle: 'tout', titre: 'Tout' }, ...groupes].map((g) => (
+        {!recentes && [{ cle: 'tout', titre: 'Tout' }, ...groupes].map((g) => (
           <button key={g.cle} className={filtre === g.cle ? 'actif' : ''} aria-pressed={filtre === g.cle} onClick={() => setFiltre(g.cle)}>
             {g.titre === 'Panier à classer' ? 'Panier' : g.titre}
           </button>

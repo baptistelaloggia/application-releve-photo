@@ -282,6 +282,8 @@ Règles issues du lot 1 (04/11/2026) :
 
 ## A.6 octies Vidéos, annotations dessinées et notes vocales (17/11/2026)
 
+> **Notes vocales retirées le 09/12/2026** (jugées inutiles, voir §A.6 quattuordecies). Les notes déjà enregistrées restent rangées à côté de leur photo et suivent ses déplacements ; l'appli ne les enregistre ni ne les lit plus.
+
 - **Vidéos.** Une vidéo est une prise de vue comme une photo : même repère, même date, même rang, même nommage, avec une autre extension. Exemple : `XXX_R+1.Local-TGBT_P001_2026-11-17_04.mp4`. Dans `_data/photos/{id}.json`, elle porte `type: "video"`, `extension` (`mp4` ou `webm`) et `duree` en secondes.
   - **Prise de vue :** bouton **Photo / Vidéo** dans la visée. En mode vidéo, la définition passe en 720p avec le son, à environ 2,5 Mbit/s, soit environ 20 Mo par minute [À VÉRIFIER sur téléphone].
   - **Durée :** 3 minutes au plus par vidéo.
@@ -360,6 +362,8 @@ Règles issues du lot 1 (04/11/2026) :
   - **séparer ou fusionner un groupe à la main**, si l'usage le demande.
 
 ## A.6 decies Tags des photos et transcription des notes vocales (20/11/2026)
+
+> **Retirés le 09/12/2026** (jugés inutiles, voir §A.6 quattuordecies). Les tags déjà posés restent dans le JSON des photos et passent dans les paquets, mais ne s'affichent plus. La dictée « 🎙 Dicter » reste : elle complète le commentaire, sans tags. Le catalogue de `src/domaine/tags.ts` sert encore au correcteur des sigles de la dictée.
 
 - **Tags** : chaque prise de vue (photo ou vidéo) peut porter des tags (`tags` dans son JSON : « CTA », « Non conforme », « Avant fermeture »…).
   - **Catalogue :** celui fourni par l'utilisateur, par lot technique, dans `src/domaine/tags.ts` :
@@ -463,6 +467,25 @@ Constat d'une visite en sous-sol : visée lente et figée à l'ouverture, page b
   - [À VÉRIFIER sur le téléphone de l'utilisateur.] Si le navigateur n'annonce rien, ni la lampe ni le grand angle ne sont accessibles depuis une PWA : il reste l'« Appareil du téléphone ».
 - **Correction** : renommer un local avec « Entrée » enregistrait deux fois (Entrée, puis sortie du champ) ; le second rangement cherchait les photos sous l'ancien nom (« Introuvable »).
 - **Validation** : `ergonomie.mjs` (détails vers le haut, zoom à deux doigts, suppression vers le bas avec annulation) et `camera-mosaique.mjs` (mode local, renommage sans erreur).
+
+## A.6 quattuordecies Allègement de la visée et de la visionneuse (retour du 09/12/2026, suite)
+
+- **Retraits** (jugés inutiles par l'utilisateur) :
+  - **notes vocales** : plus d'enregistrement ni de lecture ; les fichiers `_note.*` existants restent à côté des photos ;
+  - **tags** : plus de barre de puces ni de marque 🏷 ; les tags existants restent dans les JSON ;
+  - **« ⓘ Caméra »** (diagnostic) et **« Appareil du téléphone »** (appareil photo natif).
+- **Visée** (`CameraTerrain`) :
+  - les outils (🔦 Lampe, ⚡ Flash, ⤢ ×0,5, calque) sont **en bas à droite**, sous le pouce ;
+  - « ⤢ ×0,5 » remplace « 1× / 0,5× » et « Objectif n/N » : zoom 0,5 si la caméra le propose, sinon objectif arrière suivant (le premier est l'objectif principal) [À VÉRIFIER : l'ordre des objectifs varie selon les téléphones] ;
+  - **dernier mode repris** : lampe, flash et ×0,5 sont mémorisés sur l'appareil (`localStorage`) et réappliqués à l'ouverture suivante ;
+  - à la place de « Appareil du téléphone » : la **miniature de la dernière photo**, qui ouvre la mosaïque de toutes les photos du projet, **les plus récentes d'abord** (`MosaiquePhotos`, option `recentes`). Le Retour ferme la mosaïque, la visée reste ouverte ;
+  - raccourcis de la dernière photo sur une seule ligne : ✏️ Annoter, **📝 Note** (commentaire au clavier, validé par Entrée ou en quittant le champ) et 🎙 Dicter ;
+  - photo figée **3 s** (au lieu de 1,5 s) après chaque prise, pour la contrôler.
+- **Netteté renforcée** (`src/photo/nettete.ts`) : une photo de chantier très floue avait obtenu 57/100, juste au-dessus du seuil, et n'était pas signalée. S'ajoute une **mesure de la largeur des bords** (méthode de Marziliano : distance parcourue de part et d'autre d'un bord net tant que l'intensité varie dans le même sens), dans le sens le plus flou, ce qui prend aussi le bougé. Note finale = la plus basse des deux mesures ; la photo signalée obtient 0/100. Images de synthèse : nette 100, flou de 2 px 78, de 4 px 49, bougé de 10 px 67 [À VÉRIFIER sur des photos nettes prises au téléphone : aucune ne doit être signalée à tort].
+- **Visionneuse** : les détails s'affichent **sous la photo** (36 % de la hauteur au plus) au lieu de la recouvrir ; une poignée et un glisser vers le bas les referment ; bouton « Fermer », définition et poids retirés (Retour ou ✕ sur PC).
+- **Annotations** : barre d'outils **en bas** de l'écran, Enregistrer en haut.
+- **Affichage du plan** (`MoteurVue.rendreFond`) : un **aperçu** de la page (1 600 px de côté) s'affiche d'abord, puis le rendu net le remplace. L'aperçu est gardé sur l'appareil (IndexedDB, clé = empreinte du plan, 40 plans au plus) : à la réouverture d'un niveau, le plan apparaît aussitôt. À la première ouverture, l'aperçu en petit se calcule plus vite que le rendu net, et pdf.js garde la page analysée pour le second rendu [À VÉRIFIER : gain réel sur téléphone].
+- **Test** : la fausse caméra de `camera-mosaique.mjs` continuait de dessiner après la fermeture de la visée, ce qui saturait le navigateur (une seconde par accès aux fichiers) ; elle s'arrête désormais avec la piste. Le test couvre aussi la mosaïque depuis la visée et la reprise du ×0,5.
 
 ## A.7 Fonctions prévues
 
