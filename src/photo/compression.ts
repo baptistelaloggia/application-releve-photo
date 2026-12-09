@@ -21,17 +21,38 @@ export interface PhotoCompressee {
   dateExif: Date | null;
 }
 
-async function versJpeg(source: CanvasImageSource, largeur: number, hauteur: number, qualite: number): Promise<Blob> {
-  if (typeof OffscreenCanvas !== 'undefined') {
-    const c = new OffscreenCanvas(largeur, hauteur);
-    c.getContext('2d')!.drawImage(source, 0, 0, largeur, hauteur);
-    return c.convertToBlob({ type: 'image/jpeg', quality: qualite });
-  }
-  const c = document.createElement('canvas');
-  c.width = largeur;
-  c.height = hauteur;
-  c.getContext('2d')!.drawImage(source, 0, 0, largeur, hauteur);
+/**
+ * Toile de dessin. Une seule toile par photo, réutilisée pour chaque qualité essayée, puis
+ * vidée : sur téléphone, plusieurs toiles de 8 Mpx (32 Mo chacune) en attente de libération
+ * pouvaient saturer la mémoire et faire planter la page (« Actualiser », 09/12/2026).
+ */
+type Toile = OffscreenCanvas | HTMLCanvasElement;
+
+function toile(source: CanvasImageSource, largeur: number, hauteur: number): Toile {
+  const c: Toile =
+    typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(largeur, hauteur) : Object.assign(document.createElement('canvas'), { width: largeur, height: hauteur });
+  (c.getContext('2d') as CanvasRenderingContext2D).drawImage(source, 0, 0, largeur, hauteur);
+  return c;
+}
+
+function encoder(c: Toile, qualite: number): Promise<Blob> {
+  if ('convertToBlob' in c) return c.convertToBlob({ type: 'image/jpeg', quality: qualite });
   return new Promise((ok, ko) => c.toBlob((b) => (b ? ok(b) : ko(new Error('Encodage JPEG impossible'))), 'image/jpeg', qualite));
+}
+
+/** Libère tout de suite la mémoire de la toile. */
+function vider(c: Toile) {
+  c.width = 0;
+  c.height = 0;
+}
+
+async function versJpeg(source: CanvasImageSource, largeur: number, hauteur: number, qualite: number): Promise<Blob> {
+  const c = toile(source, largeur, hauteur);
+  try {
+    return await encoder(c, qualite);
+  } finally {
+    vider(c);
+  }
 }
 
 /** Compresse une photo (JPEG, PNG, WebP…) et prépare sa miniature. */
@@ -52,10 +73,15 @@ export async function compresserPhoto(original: Blob): Promise<PhotoCompressee> 
     if (dejaBien) {
       jpeg = original; // déjà à la bonne taille : on garde le fichier d'origine, intact
     } else {
-      jpeg = await versJpeg(image, largeur, hauteur, QUALITES[0]);
-      for (const q of QUALITES.slice(1)) {
-        if (jpeg.size <= TAILLE_CIBLE) break;
-        jpeg = await versJpeg(image, largeur, hauteur, q);
+      const c = toile(image, largeur, hauteur);
+      try {
+        jpeg = await encoder(c, QUALITES[0]);
+        for (const q of QUALITES.slice(1)) {
+          if (jpeg.size <= TAILLE_CIBLE) break;
+          jpeg = await encoder(c, q);
+        }
+      } finally {
+        vider(c);
       }
       if (exif) {
         const avecExif = insererExif(new Uint8Array(await jpeg.arrayBuffer()), exifOrientationNormale(exif));

@@ -7,6 +7,7 @@ import { compresserPhoto } from '../../photo/compression';
 import { extensionVideo, miniatureVideo } from '../../photo/enregistrement';
 import { CameraTerrain } from '../photo/CameraTerrain';
 import { VisionneusePhoto } from '../photo/VisionneusePhoto';
+import { MosaiquePhotos } from '../photo/MosaiquePhotos';
 import { ComparaisonPhotos } from '../photo/ComparaisonPhotos';
 import { FicheRepere, PanneauPanier, PanneauTerrain, PhotosDuLocal } from './PanneauxTerrain';
 import type { EspaceProjet, ResultatLocal, SaisieLocal } from '../../projet/EspaceProjet';
@@ -66,6 +67,9 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
   const [camera, setCamera] = useState<{ repereId: string | null; nouveau?: boolean } | null>(null);
   const [onglet, setOnglet] = useState<'terrain' | 'locaux' | 'panier'>('terrain');
   const [photoOuverte, setPhotoOuverte] = useState<{ photos: Photo[]; index: number } | null>(null);
+  /** Mosaïque plein écran des photos du niveau (09/12/2026). */
+  const [mosaique, setMosaique] = useState(false);
+  useRetour(mosaique, () => setMosaique(false), 3);
   const [info, setInfo] = useState<string | null>(null);
 
   // Bouton Retour du téléphone (18/11/2026) : il annule le mode en cours, puis désélectionne le
@@ -116,6 +120,7 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
     repereId: string | null,
     nomOrigine?: string,
     tags: string[] = [],
+    nettete?: number,
   ): Promise<Photo | null> {
     setEnAttente((n) => n + 1);
     const tache = file.current.then(async () => {
@@ -132,6 +137,7 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
             prisLe: source !== 'appli' && c.dateExif ? c.dateExif : prisLe,
             nomOrigine,
             tags,
+            nettete,
           },
           auteur,
         );
@@ -572,6 +578,10 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
           <span aria-hidden="true">{appuiRepere === 'photo' ? '📷' : '👁'}</span>
           <span className="bascule-appui-texte">{appuiRepere === 'photo' ? 'Photo' : 'Consultation'}</span>
         </button>
+        <button className="bouton-photos" onClick={() => setMosaique(true)} aria-label="Toutes les photos du niveau" title="Toutes les photos du niveau, en mosaïque plein écran">
+          <span aria-hidden="true">▦</span>
+          <span className="bascule-appui-texte">Photos</span>
+        </button>
         {enAttente > 0 && <span className="enregistrement">Enregistrement de {enAttente} photo{enAttente > 1 ? 's' : ''}…</span>}
         <div className="barre-recherche-plan">
           <BarreRecherche espace={espace} surChoix={choisirResultat} />
@@ -828,12 +838,22 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
           calques={photosCalque(camera.repereId)}
           reference={referenceCalque(camera.repereId)}
           enAttente={enAttente}
-          surCapture={(photo, source, prisLe, tags) => enregistrerPhoto(photo, source, prisLe, camera.repereId, undefined, tags)}
+          surCapture={(photo, source, prisLe, tags, nettete) => enregistrerPhoto(photo, source, prisLe, camera.repereId, undefined, tags, nettete)}
+          surModifie={() => setVersion((v) => v + 1)}
           surVideo={(fichier, source, prisLe, tags, nom) => enregistrerVideo(fichier, source, prisLe, camera.repereId, nom, tags)}
           surFermer={() => {
             if (camera.nouveau && camera.repereId) setARattacher(camera.repereId);
             setCamera(null);
           }}
+        />
+      )}
+      {mosaique && (
+        <MosaiquePhotos
+          espace={espace}
+          auteur={auteur}
+          niveauInitial={niveau.id}
+          surFermer={() => setMosaique(false)}
+          surModifie={() => setVersion((v) => v + 1)}
         />
       )}
       {comparaison && (

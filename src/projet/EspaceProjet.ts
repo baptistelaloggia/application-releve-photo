@@ -999,6 +999,8 @@ export class EspaceProjet {
       video?: { extension: 'mp4' | 'webm'; duree: number };
       /** Tags actifs au moment de la prise de vue (groupe de photos). */
       tags?: string[];
+      /** Netteté mesurée à la prise de vue (0 à 100, src/photo/nettete.ts). */
+      nettete?: number;
     },
     auteur: string,
   ): Promise<Photo> {
@@ -1025,6 +1027,7 @@ export class EspaceProjet {
       ...(entree.nomOrigine ? { nomOrigine: entree.nomOrigine } : {}),
       ...(entree.video ? { type: 'video' as const, extension: entree.video.extension, duree: Math.round(entree.video.duree * 10) / 10 } : {}),
       ...(entree.tags?.length ? { tags: preparerTags(entree.tags) } : {}),
+      ...(entree.nettete !== undefined ? { nettete: entree.nettete } : {}),
     };
     photo.fichier = this.cheminAttendu(photo);
     if (await this.stockage.existe(photo.fichier)) throw new Error(`Le fichier ${photo.fichier} existe déjà.`);

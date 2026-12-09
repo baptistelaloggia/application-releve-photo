@@ -124,6 +124,8 @@ Lot 0 Cadrage → 1 Socle → 2 Plans et locaux → 3 Terrain → 4 Synchro zip 
   `locaux-exemple.mjs` : niveau lu dans le titre, détection d'après un encadré, suppression et annulation.
   `stockage-telephone.mjs` : import par-dessus un dossier incomplet, suppression depuis « Stockage du téléphone »
   (`src/ui/StockageAppareil.tsx`).
+  `camera-mosaique.mjs` : lampe, grand angle, photo figée et contrôle de netteté (`src/photo/nettete.ts`), mosaïque
+  plein écran des photos (`src/ui/photo/MosaiquePhotos.tsx`).
   `tests/e2e/plans-reels.mjs` : essai sur un vrai carnet fourni à part (variable `PLANS`).
 - Les vrais plans de test se rangent dans le dossier de travail temporaire, jamais dans le dépôt.
 - Les réglages SharePoint (tenant ID, client ID, site) se saisissent dans l'appli et restent sur l'appareil :

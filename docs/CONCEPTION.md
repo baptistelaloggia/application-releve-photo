@@ -421,6 +421,31 @@ Règles issues du lot 1 (04/11/2026) :
 
   Avant, l'import s'arrêtait sur « Un dossier … existe déjà à cet emplacement », sans moyen de supprimer ce dossier depuis le téléphone.
 
+## A.6 duodecies Prise de vue en faible lumière et mosaïque (retour de visite du 09/12/2026)
+
+Constat d'une visite en sous-sol : visée lente et figée à l'ouverture, page blanche « Actualiser » pendant une prise de vue, et surtout **90 % de photos floues non vues sur place**.
+
+- **Visée plus légère** : la visée est demandée en 1 920 × 1 440, et non plus à la pleine définition du capteur. La photo garde la pleine définition, demandée à part par ImageCapture, dont les réglages sont lus une seule fois à l'ouverture.
+- **Mémoire** :
+  - la compression réutilise une seule toile par photo et la vide aussitôt (plusieurs toiles de 8 Mpx en attente pouvaient saturer le téléphone : cause probable de la page « Actualiser » [À VÉRIFIER]) ;
+  - une erreur imprévue affiche un écran « Recharger l'appli » au lieu d'une page blanche (`src/ui/Secours.tsx`).
+- **Photo figée et contrôle de netteté** (`src/photo/nettete.ts`) :
+  - après chaque photo, l'image reste figée 1,5 s avec « ✓ Nette (n/100) » ;
+  - une photo floue reste affichée, encadrée de rouge, avec « 🗑 Supprimer et reprendre » ou « Garder ». La règle des 2 appuis reste tenue pour les photos nettes ;
+  - méthode : on floute volontairement l'image et l'on mesure la perte de détail (variance du laplacien). Une photo nette perd beaucoup, une photo floue presque rien. Ce rapport ne dépend ni du contraste ni du sujet. Contraste étiré (photo sombre mais nette acceptée), grain soustrait, cases les plus détaillées seules ;
+  - seuil 55/100, fixé sur des images de synthèse (nette 100, flou de 2 px 78, de 4 px 50, de 8 px 24) [À VÉRIFIER sur des photos de chantier] ;
+  - la note est gardée dans la photo (`Photo.nettete`, facultatif) ; elle reste sur l'appareil et dans les paquets.
+- **Lumière** :
+  - bouton 🔦 Lampe (torche) et ⚡ Flash, quand la caméra les propose au navigateur ;
+  - visée sombre : bandeau « Peu de lumière : risque de photo floue » avec « Allumer la lampe ».
+- **Grand angle** : bouton « ⤢ 0,5× » si la caméra propose un zoom inférieur à 1, sinon « ⤢ Objectif n/N » qui passe à l'objectif arrière suivant. L'objectif choisi est gardé pendant la session. Ce que chaque téléphone expose au navigateur varie [À VÉRIFIER].
+- **Mosaïque** (`src/ui/photo/MosaiquePhotos.tsx`) :
+  - toutes les photos du niveau (bouton ▦ de l'écran du plan) ou du projet (« ▦ Toutes les photos du projet »), en plein écran, groupées par niveau puis par local ;
+  - filtres par niveau et « ⚠ Floues » ; les photos floues sont encadrées de rouge ;
+  - un appui ouvre la photo en plein écran sans menus ; « ⓘ » affiche les détails et les outils ;
+  - le bouton Retour ferme la photo, puis la mosaïque.
+- **Validation** (test `camera-mosaique.mjs`, caméra simulée) : lampe et grand angle, bandeau de faible lumière, photo nette puis photo floue supprimée et photo floue gardée, mosaïque, filtre « Floues », plein écran et Retour.
+
 ## A.7 Fonctions prévues
 
 **Terrain (priorité absolue : 2 appuis maximum par photo)**
