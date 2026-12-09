@@ -649,6 +649,23 @@ export class EspaceProjet {
     return local;
   }
 
+  /**
+   * Mode « local » du plan (10/12/2026) : un nouveau local créé sur place, nommé « Local 01 »,
+   * « Local 02 »… (premier numéro libre sur le plan, de 01 à 99, puis 00). Il se renomme ensuite.
+   */
+  async creerLocalAuto(planId: string, x: number, y: number, auteur: string): Promise<Local> {
+    for (const n of [...Array(99).keys()].map((i) => i + 1).concat(0)) {
+      const nom = `Local ${String(n).padStart(2, '0')}`;
+      try {
+        this.controlerNomLibre(planId, nom);
+      } catch {
+        continue;
+      }
+      return this.creerLocal(planId, { nom, numero: null, surface: null, x, y }, auteur);
+    }
+    throw new Error('Les noms « Local 00 » à « Local 99 » sont tous pris sur ce plan : renommez des locaux.');
+  }
+
   /** Contrôle la saisie et prépare un nouveau local, sans l'écrire. */
   private construireLocal(planId: string, saisie: SaisieLocal, auteur: string, origine: Local['origine']): Local {
     if (!this.planParId(planId)) throw new Error('Plan introuvable.');

@@ -3,7 +3,8 @@
 //   2. la ligne d'un niveau ouvre le plan (sans lien souligné) ;
 //   3. dictée « 🎙 Dicter » (reconnaissance simulée) : sigles corrigés (« cé té a » → CTA),
 //      commentaire et tags de la photo ;
-//   4. visionneuse : appui long sur la photo, puis glisser sur la corbeille : photo supprimée.
+//   4. visionneuse : détails en glissant vers le haut, zoom à deux doigts, photo supprimée en glissant
+//      vers le bas (« Annuler » possible).
 // Usage : npm run build && node tests/e2e/ergonomie.mjs   (CAPTURES=dossier pour les captures)
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -104,25 +105,49 @@ try {
   await page.goBack();
   await page.locator('.camera').waitFor({ state: 'detached' });
 
-  // 4. Visionneuse : appui long sur la photo, glisser sur la corbeille.
+  // 4. Visionneuse (10/12/2026) : photo en plein écran, détails en glissant vers le haut, zoom à
+  //    deux doigts, glisser vers le bas : photo supprimée sans confirmation, « Annuler » possible.
   await page.locator('.marqueur .marqueur-libelle', { hasText: 'BUREAU 11' }).dblclick();
   const voile = page.locator('.voile-photo');
   await voile.waitFor();
   assert.equal(await voile.locator('.photo-position').innerText(), '2/2');
+  assert.equal(await voile.locator('.photo-infos').count(), 0, 'détails cachés sur téléphone');
+  const zone = await voile.locator('.photo-image').boundingBox();
+  const centre = { x: zone.x + zone.width / 2, y: zone.y + zone.height / 2 };
+  const glisser = async (dy, y = centre.y) => {
+    await page.mouse.move(centre.x, y);
+    await page.mouse.down();
+    await page.mouse.move(centre.x, y + dy, { steps: 8 });
+    await page.mouse.up();
+  };
+  await glisser(-150); // vers le haut : détails
+  await voile.locator('.photo-infos').waitFor();
   assert.equal(await voile.locator('textarea').inputValue(), 'CTA non conforme, calorifuge absent');
-  const img = await voile.locator('.photo-deplacable').boundingBox();
-  const vue = page.viewportSize();
-  await page.mouse.move(img.x + img.width / 2, img.y + img.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(600);
-  await voile.locator('.corbeille').waitFor();
-  await page.mouse.move(vue.width / 2, vue.height - 60, { steps: 8 });
-  await voile.locator('.corbeille.active').waitFor();
-  await capture('4-corbeille');
-  await page.mouse.up();
-  await voile.locator('.corbeille').waitFor({ state: 'detached' });
+  await glisser(150, zone.y + 60); // vers le bas, sur la photo, détails ouverts : ils se referment
+  await voile.locator('.photo-infos').waitFor({ state: 'detached' });
+  // Pincement à deux doigts : la photo s'agrandit.
+  await pincer({ x: centre.x - 60, y: centre.y }, { x: centre.x + 60, y: centre.y }, 2.5);
+  await page.waitForTimeout(200);
+  const echelle = await voile.locator('.photo-cadre').evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
+  console.log(`Zoom à deux doigts : ×${echelle.toFixed(2)}`);
+  assert.ok(echelle > 2, 'la photo doit être agrandie');
+  await capture('4-zoom');
+  // Double appui : retour à la taille de l'écran.
+  await page.mouse.dblclick(centre.x, centre.y);
+  await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector('.photo-cadre')).transform).a === 1);
+  // Glisser vers le bas : supprimée tout de suite ; « Annuler » la fait revenir.
+  await glisser(200);
+  await page.locator('.bandeau-annuler').waitFor();
   await page.waitForFunction(() => document.querySelector('.photo-position')?.textContent === '1/1');
-  console.log('Photo supprimée par glisser sur la corbeille ; la visionneuse reste ouverte sur la suivante');
+  await capture('5-annuler');
+  await page.locator('.bandeau-annuler').getByRole('button', { name: 'Annuler' }).click();
+  await page.waitForFunction(() => document.querySelector('.photo-position')?.textContent === '2/2');
+  // De nouveau, sans annuler : la suppression devient définitive au bout de 6 s.
+  await glisser(200);
+  await page.locator('.bandeau-annuler').waitFor();
+  await page.locator('.bandeau-annuler').waitFor({ state: 'detached', timeout: 10_000 });
+  assert.equal(await page.locator('.photo-position').innerText(), '1/1');
+  console.log('Photo supprimée en glissant vers le bas (annulable) ; la visionneuse reste ouverte sur la suivante');
   const nb = await page.evaluate(async () => {
     let d = await navigator.storage.getDirectory();
     for (const m of ['projets', `${new Date().getFullYear()}-T07_Ergonomie-fictive`, '_data', 'photos']) d = await d.getDirectoryHandle(m);

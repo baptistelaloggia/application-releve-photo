@@ -34,7 +34,9 @@ interface Props {
  * en balayant du doigt, ou par les touches ← → du clavier.
  */
 export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, surFermer, surModifie, annoterDesLOuverture, auteur, epure }: Props) {
-  const [details, setDetails] = useState(!epure);
+  // Photo en grand (10/12/2026) : sur téléphone, les détails sont cachés (glisser vers le haut ou « ⓘ ») ;
+  // sur PC (grand écran), ils restent affichés sous la photo, sauf depuis la mosaïque.
+  const [details, setDetails] = useState(!epure && window.innerWidth >= 900);
   // Photos supprimées depuis la visionneuse : retirées de la liste, on reste sur la suivante.
   const [supprimees, setSupprimees] = useState<Set<string>>(new Set());
   const photos = photosRecues.filter((p) => !supprimees.has(p.id));
@@ -51,67 +53,158 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
   /** Comparaison avant / après avec une photo plus ancienne du même repère (lot 6). */
   const [comparer, setComparer] = useState(false);
   /**
-   * Suppression par glisser-déposer (21/11/2026) : un appui long saisit la photo, qui suit le doigt ;
-   * relâchée sur la corbeille (en bas de l'écran), elle est supprimée après confirmation.
+   * Gestes sur la photo (10/12/2026) :
+   * - pincer à deux doigts : zoom (jusqu'à ×6), puis un doigt déplace la photo agrandie ;
+   *   double appui : zoom ×2,5 ou retour à la taille de l'écran ;
+   * - balayer à gauche ou à droite : photo suivante ou précédente ;
+   * - glisser vers le bas : photo supprimée, avec « Annuler » pendant quelques secondes ;
+   * - glisser vers le haut : détails et outils (vers le bas, ils se referment).
    */
-  const [deplacement, setDeplacement] = useState<{ dx: number; dy: number; surCorbeille: boolean } | null>(null);
-  const glisser = useRef<{ x: number; y: number; minuteur: number; actif: boolean } | null>(null);
-  const surLaCorbeille = (x: number, y: number) => y > window.innerHeight - 130 && Math.abs(x - window.innerWidth / 2) < 140;
-  function appuiPhoto(e: PointerEvent<HTMLDivElement>) {
-    if (e.button !== 0) return;
-    const cible = e.currentTarget;
-    const id = e.pointerId;
-    const g = { x: e.clientX, y: e.clientY, actif: false, minuteur: 0 };
-    g.minuteur = window.setTimeout(() => {
-      g.actif = true;
-      try {
-        cible.setPointerCapture(id);
-      } catch {
-        /* doigt levé */
-      }
-      navigator.vibrate?.(40);
-      setDeplacement({ dx: 0, dy: 0, surCorbeille: false });
-    }, 450);
-    glisser.current = g;
+  const [zoom, setZoom] = useState({ s: 1, x: 0, y: 0 });
+  const [glisse, setGlisse] = useState<{ dx: number; dy: number } | null>(null);
+  const doigts = useRef(new Map<number, { x: number; y: number }>());
+  const geste = useRef<{
+    debut: { x: number; y: number };
+    pincement: { d0: number; s0: number; x0: number; y0: number; m0: { x: number; y: number } } | null;
+    multi: boolean;
+    zoomDepart: { s: number; x: number; y: number };
+  } | null>(null);
+  const dernierAppui = useRef(0);
+  const zoneImage = useRef<HTMLDivElement>(null);
+
+  function relatif(x: number, y: number) {
+    const r = zoneImage.current?.getBoundingClientRect();
+    return r ? { x: x - (r.left + r.width / 2), y: y - (r.top + r.height / 2) } : { x, y };
   }
-  function glissePhoto(e: PointerEvent<HTMLDivElement>) {
-    const g = glisser.current;
-    if (!g) return;
-    if (!g.actif) {
-      // Le doigt bouge avant l'appui long : c'est un balayage (photo suivante), pas une saisie.
-      if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 10) annulerGlisser();
+  function borner(z: { s: number; x: number; y: number }) {
+    const r = zoneImage.current?.getBoundingClientRect();
+    if (!r || z.s <= 1) return { s: 1, x: 0, y: 0 };
+    const mx = ((z.s - 1) * r.width) / 2;
+    const my = ((z.s - 1) * r.height) / 2;
+    return { s: z.s, x: Math.max(-mx, Math.min(mx, z.x)), y: Math.max(-my, Math.min(my, z.y)) };
+  }
+  function pincement() {
+    const [a, b] = [...doigts.current.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), m: relatif((a.x + b.x) / 2, (a.y + b.y) / 2) };
+  }
+  function appui(e: PointerEvent<HTMLDivElement>) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button, video, a')) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* doigt levé */
+    }
+    doigts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (doigts.current.size === 1) {
+      geste.current = { debut: { x: e.clientX, y: e.clientY }, pincement: null, multi: false, zoomDepart: zoom };
+    } else if (doigts.current.size === 2 && geste.current) {
+      const p = pincement();
+      geste.current.multi = true;
+      geste.current.pincement = { d0: Math.max(10, p.d), s0: zoom.s, x0: zoom.x, y0: zoom.y, m0: p.m };
+      setGlisse(null);
+    }
+  }
+  function mouvement(e: PointerEvent<HTMLDivElement>) {
+    const g = geste.current;
+    if (!g || !doigts.current.has(e.pointerId)) return;
+    doigts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (g.pincement && doigts.current.size >= 2) {
+      const { d, m } = pincement();
+      const { d0, s0, x0, y0, m0 } = g.pincement;
+      const s = Math.max(1, Math.min(6, (s0 * d) / d0));
+      // Le point de la photo sous les doigts reste sous les doigts.
+      setZoom(borner({ s, x: m.x - ((m0.x - x0) * s) / s0, y: m.y - ((m0.y - y0) * s) / s0 }));
       return;
     }
-    setDeplacement({ dx: e.clientX - g.x, dy: e.clientY - g.y, surCorbeille: surLaCorbeille(e.clientX, e.clientY) });
+    if (g.multi) return;
+    const dx = e.clientX - g.debut.x;
+    const dy = e.clientY - g.debut.y;
+    if (g.zoomDepart.s > 1) setZoom(borner({ s: g.zoomDepart.s, x: g.zoomDepart.x + dx, y: g.zoomDepart.y + dy }));
+    else setGlisse({ dx, dy });
   }
-  function relachePhoto(e: PointerEvent<HTMLDivElement>) {
-    const g = glisser.current;
-    const supprimer = !!g?.actif && surLaCorbeille(e.clientX, e.clientY);
-    annulerGlisser();
-    if (supprimer && photo && confirm(`Supprimer définitivement cette ${photo.type === 'video' ? 'vidéo' : 'photo'} ?`)) {
-      void supprimerCourante();
+  function relache(e: PointerEvent<HTMLDivElement>) {
+    const g = geste.current;
+    doigts.current.delete(e.pointerId);
+    if (!g) return;
+    if (doigts.current.size > 0) {
+      // Un doigt reste après un pincement : il déplace la photo depuis là.
+      const [reste] = [...doigts.current.values()];
+      g.pincement = null;
+      g.debut = reste;
+      g.zoomDepart = zoom;
+      return;
     }
-  }
-  function annulerGlisser() {
-    if (glisser.current) window.clearTimeout(glisser.current.minuteur);
-    // Laisser passer la fin du toucher avant d'autoriser de nouveau le balayage.
-    window.setTimeout(() => (glisser.current = null), 0);
-    setDeplacement(null);
+    geste.current = null;
+    setGlisse(null);
+    if (g.multi || e.type === 'pointercancel') return;
+    const dx = e.clientX - g.debut.x;
+    const dy = e.clientY - g.debut.y;
+    if (Math.hypot(dx, dy) < 10) {
+      // Double appui : zoom ×2,5 sur le point touché, ou retour.
+      const t = Date.now();
+      if (t - dernierAppui.current < 320) {
+        dernierAppui.current = 0;
+        const m = relatif(e.clientX, e.clientY);
+        setZoom(zoom.s > 1 ? { s: 1, x: 0, y: 0 } : borner({ s: 2.5, x: -m.x * 1.5, y: -m.y * 1.5 }));
+      } else dernierAppui.current = t;
+      return;
+    }
+    if (g.zoomDepart.s > 1) return;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) aller(index + (dx < 0 ? 1 : -1));
+    else if (dy > 110 && dy > 1.5 * Math.abs(dx)) {
+      if (details) setDetails(false);
+      else supprimerCourante();
+    } else if (dy < -80 && -dy > 1.5 * Math.abs(dx)) setDetails(true);
   }
 
-  async function supprimerCourante() {
+  /**
+   * Suppression sans confirmation, mais annulable (10/12/2026) : la photo disparaît tout de suite,
+   * et n'est effacée de l'appareil qu'au bout de 6 s, ou à la fermeture de la visionneuse.
+   */
+  const [annulable, setAnnulable] = useState<{ id: string; index: number } | null>(null);
+  const aEffacer = useRef<{ id: string; minuteur: number } | null>(null);
+  const effacer = useRef<() => void>(() => undefined);
+  effacer.current = () => {
+    const a = aEffacer.current;
+    if (!a) return;
+    aEffacer.current = null;
+    window.clearTimeout(a.minuteur);
+    setAnnulable(null);
+    void espace
+      .supprimerPhoto(a.id)
+      .then(() => surModifie())
+      .catch((e) => setErreur(texteErreur(e)));
+  };
+  useEffect(() => () => effacer.current(), []);
+  function supprimerCourante() {
     if (!photo) return;
+    effacer.current(); // une suppression précédente encore annulable devient définitive
     const id = photo.id;
-    await agir(() => espace.supprimerPhoto(id), photos.length <= 1);
     setSupprimees((s) => new Set([...s, id]));
+    setAnnulable({ id, index });
     setIndex((i) => Math.min(i, Math.max(0, photos.length - 2)));
+    aEffacer.current = { id, minuteur: window.setTimeout(() => effacer.current(), 6000) };
+    navigator.vibrate?.(30);
   }
+  function annulerSuppression() {
+    const a = aEffacer.current;
+    if (!a || !annulable) return;
+    window.clearTimeout(a.minuteur);
+    aEffacer.current = null;
+    setSupprimees((s) => new Set([...s].filter((x) => x !== a.id)));
+    setIndex(annulable.index);
+    setAnnulable(null);
+  }
+  // Dernière photo supprimée : la visionneuse se ferme une fois la suppression définitive.
+  useEffect(() => {
+    if (!photos.length && !annulable) surFermer();
+  });
 
   /** Compte rendu de la dernière dictée ou note vocale transcrite. */
   const [infoDictee, setInfoDictee] = useState<string | null>(null);
   const [original, setOriginal] = useState(false);
   const [taille, setTaille] = useState<{ l: number; h: number } | null>(null);
-  const toucher = useRef<{ x: number; y: number } | null>(null);
   const video = photo?.type === 'video';
   const dernier = photos.length - 1;
   const aller = (i: number) => setIndex(Math.max(0, Math.min(dernier, i)));
@@ -119,6 +212,7 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
   useEffect(() => {
     if (!photo) return;
     setCommentaire(photo.commentaire);
+    setZoom({ s: 1, x: 0, y: 0 });
     setSrc(null);
     setTaille(null);
     setErreur(null);
@@ -175,7 +269,15 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
     return () => window.removeEventListener('keydown', clavier);
   });
 
-  if (!photo) return null;
+  const bandeauAnnuler = annulable && (
+    <div className="bandeau-annuler" role="status">
+      Photo supprimée
+      <button onClick={annulerSuppression}>Annuler</button>
+    </div>
+  );
+  if (!photo) {
+    return bandeauAnnuler ? <div className="voile-photo epure">{bandeauAnnuler}</div> : null;
+  }
   const repere = espace.repereDe(photo);
 
   async function agir(action: () => Promise<unknown>, fermer = false) {
@@ -229,40 +331,35 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
   const annotations = !video && !original ? (photo.annotations ?? []) : [];
 
   return (
-    <div className={`voile-photo${epure ? ' epure' : ''}${epure && details ? ' details' : ''}`} role="dialog" aria-label={video ? 'Vidéo' : 'Photo'}>
+    <div className={`voile-photo epure${details && (epure || window.innerWidth < 900) ? ' details' : ''}`} role="dialog" aria-label={video ? 'Vidéo' : 'Photo'}>
       <div
+        ref={zoneImage}
         className="photo-image"
-        onTouchStart={(e) => (toucher.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
-        onTouchEnd={(e) => {
-          const d = toucher.current;
-          toucher.current = null;
-          if (!d || e.changedTouches.length !== 1 || glisser.current) return;
-          const dx = e.changedTouches[0].clientX - d.x;
-          const dy = e.changedTouches[0].clientY - d.y;
-          if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) aller(index + (dx < 0 ? 1 : -1));
-        }}
+        onPointerDown={appui}
+        onPointerMove={mouvement}
+        onPointerUp={relache}
+        onPointerCancel={relache}
+        onContextMenu={(e) => e.preventDefault()}
       >
         {!src ? (
           <span>Chargement…</span>
-        ) : (
-          // Appui long sur la photo, puis glisser sur la corbeille en bas de l'écran : suppression (21/11/2026).
-          <div
-            className={`photo-deplacable${deplacement ? ' en-deplacement' : ''}`}
-            style={deplacement ? { transform: `translate(${deplacement.dx}px, ${deplacement.dy}px) scale(0.55)` } : undefined}
-            onPointerDown={appuiPhoto}
-            onPointerMove={glissePhoto}
-            onPointerUp={relachePhoto}
-            onPointerCancel={annulerGlisser}
-            onContextMenu={(e) => e.preventDefault()}
-          >
-        {video ? (
+        ) : video ? (
           <video key={src} src={src} controls playsInline className="photo-media" />
         ) : (
-          <div className="photo-cadre">
+          <div
+            className={`photo-cadre${glisse || geste.current ? ' en-geste' : ''}`}
+            style={{
+              transform: glisse
+                ? `translate(${Math.abs(glisse.dx) > Math.abs(glisse.dy) ? glisse.dx : 0}px, ${glisse.dy > 0 && Math.abs(glisse.dy) > Math.abs(glisse.dx) ? glisse.dy : 0}px)`
+                : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`,
+              opacity: glisse && glisse.dy > 0 && !details && Math.abs(glisse.dy) > Math.abs(glisse.dx) ? Math.max(0.3, 1 - glisse.dy / 400) : 1,
+            }}
+          >
             <img
               src={src}
               alt={photo.fichier}
               className="photo-media"
+              draggable={false}
               onLoad={(e) => setTaille({ l: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
             />
             {taille && annotations.length > 0 && (
@@ -272,12 +369,9 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
             )}
           </div>
         )}
-          </div>
-        )}
-        {deplacement && (
-          <div className={`corbeille${deplacement.surCorbeille ? ' active' : ''}`} aria-hidden="true">
-            🗑
-            <span>{deplacement.surCorbeille ? 'Relâcher pour supprimer' : 'Glisser ici pour supprimer'}</span>
+        {glisse && !details && glisse.dy > 40 && Math.abs(glisse.dy) > Math.abs(glisse.dx) && (
+          <div className={`indice-suppression${glisse.dy > 110 ? ' actif' : ''}`} aria-hidden="true">
+            🗑 {glisse.dy > 110 ? 'Relâcher pour supprimer' : 'Glisser vers le bas pour supprimer'}
           </div>
         )}
         {index > 0 && (
@@ -294,16 +388,14 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
           {index + 1}/{photos.length}
           {photo.nettete !== undefined && photo.nettete < SEUIL_FLOU && <span className="photo-floue"> · ⚠ floue ({photo.nettete}/100)</span>}
         </span>
-        {epure && (
-          <div className="photo-epure-boutons">
-            <button aria-pressed={details} onClick={() => setDetails(!details)} aria-label="Détails et outils">
-              ⓘ
-            </button>
-            <button className="sur-pc" onClick={surFermer} aria-label="Fermer la photo">
-              ✕
-            </button>
-          </div>
-        )}
+        <div className="photo-epure-boutons">
+          <button aria-pressed={details} onClick={() => setDetails(!details)} aria-label="Détails et outils">
+            ⓘ
+          </button>
+          <button className="sur-pc" onClick={surFermer} aria-label="Fermer la photo">
+            ✕
+          </button>
+        </div>
       </div>
       {details && <div className="photo-infos">
         <div className="titre-projet">
@@ -416,18 +508,14 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
               Renvoyer au panier
             </button>
           )}
-          <button
-            className="petit discret"
-            onClick={() => {
-              if (confirm(`Supprimer définitivement cette ${video ? 'vidéo' : 'photo'} ?`)) void agir(() => espace.supprimerPhoto(photo.id), true);
-            }}
-          >
+          <button className="petit discret" onClick={supprimerCourante}>
             Supprimer {video ? 'la vidéo' : 'la photo'}
           </button>
         </div>
         {erreur && <p className="texte-erreur">{erreur}</p>}
       </div>}
       {!details && erreur && <p className="texte-erreur photo-erreur-epure">{erreur}</p>}
+      {bandeauAnnuler}
     </div>
   );
 }

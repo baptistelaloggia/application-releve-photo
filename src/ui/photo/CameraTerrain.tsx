@@ -8,6 +8,7 @@ import {
   ouvrirCamera,
   prendrePhoto,
   regler,
+  relireCapacites,
   retenirObjectif,
   texteErreurCamera,
   type Appareil,
@@ -83,6 +84,7 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
   const [flash, setFlash] = useState(false);
   const [grandAngle, setGrandAngle] = useState(false);
   const [sombre, setSombre] = useState(false);
+  const [diagnostic, setDiagnostic] = useState(false);
   const [revue, setRevue] = useState<Revue | null>(null);
   const toileRevue = useRef<HTMLCanvasElement>(null);
   const numeroRevue = useRef(0);
@@ -143,7 +145,17 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
         setGrandAngle(false);
         if (video.current) {
           video.current.srcObject = a.flux;
-          void video.current.play().then(() => !annule && setPret(true));
+          void video.current.play().then(() => {
+            if (annule) return;
+            setPret(true);
+            // Lampe, flash et zoom : souvent annoncés seulement une fois les images reçues (Android).
+            for (const delai of [300, 1200, 3000]) {
+              window.setTimeout(() => {
+                if (annule || appareil.current !== a) return;
+                void relireCapacites(a).then((c) => !annule && setCapacites({ ...c }));
+              }, delai);
+            }
+          });
         }
         // Les objectifs ne sont nommés qu'une fois la caméra autorisée.
         objectifsArriere()
@@ -427,6 +439,9 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
             </button>
           )
         )}
+        <button className="petit" aria-pressed={diagnostic} onClick={() => setDiagnostic(!diagnostic)} title="Ce que le navigateur annonce de la caméra">
+          ⓘ Caméra
+        </button>
         <button
           className={`petit${tagsActifs.length ? ' actif' : ''}`}
           aria-pressed={barreTags}
@@ -495,6 +510,16 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
         </div>
       )}
       {info && <div className="camera-info" role="status">{info}</div>}
+      {diagnostic && (
+        <div className="camera-diagnostic" role="status" onClick={() => setDiagnostic(false)}>
+          <strong>Caméra annoncée par le navigateur</strong>
+          <div>Lampe : {capacites?.torche ? 'oui' : 'non'} · Flash : {capacites?.flash ? 'oui' : 'non'} · Zoom : {capacites?.zoom ? `${capacites.zoom.min}× à ${capacites.zoom.max}×` : 'non'}</div>
+          <div>Objectifs : {objectifs.map((o, i) => `${i + 1}. ${o.label || 'sans nom'}`).join(' ; ') || 'aucun'}</div>
+          <div className="mono">Piste : {appareil.current?.diagnostic.piste}</div>
+          <div className="mono">Photo : {appareil.current?.diagnostic.photo}</div>
+          <div className="mono">{navigator.userAgent}</div>
+        </div>
+      )}
       {erreur && <div className="camera-erreur">{erreur}</div>}
       {derniere && !tournage && (
         <div className="camera-derniere">

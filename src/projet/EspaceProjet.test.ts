@@ -574,3 +574,17 @@ describe('numéros longs', () => {
     ).rejects.toThrow(/20 caractères/);
   });
 });
+
+describe('mode « local » du plan', () => {
+  it('nomme les locaux créés sur place « Local 01 », « Local 02 »…', async () => {
+    const s = new StockageMemoire();
+    const e = await EspaceProjet.creer(s, infos, 'BL');
+    await e.importerPlan({ fichier: pdf('A'), nomOrigine: 'a.pdf', codeNiveau: 'R+1', indice: 'A', pages: 1 }, 'BL');
+    const planId = e.plans[0].id;
+    const a = await e.creerLocalAuto(planId, 0.1, 0.1, 'BL');
+    const b = await e.creerLocalAuto(planId, 0.5, 0.5, 'BL');
+    expect([a.nom, b.nom]).toEqual(['Local 01', 'Local 02']);
+    await e.modifierLocal(a.id, { nom: 'Chaufferie', numero: null, surface: null, x: 0.1, y: 0.1 }, 'BL');
+    expect((await e.creerLocalAuto(planId, 0.7, 0.7, 'BL')).nom).toBe('Local 01');
+  });
+});

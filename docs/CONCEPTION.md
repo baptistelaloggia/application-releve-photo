@@ -446,6 +446,24 @@ Constat d'une visite en sous-sol : visée lente et figée à l'ouverture, page b
   - le bouton Retour ferme la photo, puis la mosaïque.
 - **Validation** (test `camera-mosaique.mjs`, caméra simulée) : lampe et grand angle, bandeau de faible lumière, photo nette puis photo floue supprimée et photo floue gardée, mosaïque, filtre « Floues », plein écran et Retour.
 
+## A.6 terdecies Visionneuse plein écran, mode « local », caméra (retour du 10/12/2026)
+
+- **Visionneuse** (`VisionneusePhoto`) :
+  - la photo occupe tout l'écran sur téléphone ; les détails et outils s'ouvrent en **glissant vers le haut** (ou « ⓘ ») et se referment en glissant vers le bas. Sur PC (écran de 900 px et plus), ils restent affichés sous la photo ;
+  - **zoom à deux doigts** (jusqu'à ×6), déplacement d'un doigt de la photo agrandie, double appui pour zoomer ×2,5 ou revenir ;
+  - **glisser vers le bas** : photo supprimée tout de suite, **sans confirmation**, avec « Annuler » pendant 6 s. L'effacement réel n'a lieu qu'au bout de ces 6 s ou à la fermeture de la visionneuse. Le bouton « Supprimer la photo » fait de même. L'appui long et la corbeille (21/11/2026) sont retirés ;
+  - glisser vers le bas rechargeait la page (« tirer pour actualiser » de Chrome) : désactivé pour toute l'appli (`overscroll-behavior: none`).
+- **Mode « local »** : bouton ▢ / • à côté de la bascule 📷 / 👁, mémorisé sur l'appareil.
+  - En mode **point** (défaut), l'appui long crée un repère rattaché au local le plus proche (inchangé).
+  - En mode **local**, l'appui long crée un nouveau local à cet endroit, nommé « Local 01 », « Local 02 »… (premier numéro libre sur le plan, de 01 à 99, puis 00), avec son repère, et ouvre la visée. Au retour, la fiche du local s'ouvre pour le renommer (`EspaceProjet.creerLocalAuto`).
+- **Lampe, flash, grand angle absents sur un téléphone qui les a** :
+  - le zoom n'est donné par Chrome que s'il est demandé à l'ouverture (`zoom: true`) : il l'est désormais ;
+  - les possibilités de la caméra sont relues après le démarrage de la visée (0,3 s, 1,2 s, 3 s) ;
+  - « ⓘ Caméra » dans la visée affiche ce que le navigateur annonce (lampe, flash, zoom, objectifs), pour diagnostic.
+  - [À VÉRIFIER sur le téléphone de l'utilisateur.] Si le navigateur n'annonce rien, ni la lampe ni le grand angle ne sont accessibles depuis une PWA : il reste l'« Appareil du téléphone ».
+- **Correction** : renommer un local avec « Entrée » enregistrait deux fois (Entrée, puis sortie du champ) ; le second rangement cherchait les photos sous l'ancien nom (« Introuvable »).
+- **Validation** : `ergonomie.mjs` (détails vers le haut, zoom à deux doigts, suppression vers le bas avec annulation) et `camera-mosaique.mjs` (mode local, renommage sans erreur).
+
 ## A.7 Fonctions prévues
 
 **Terrain (priorité absolue : 2 appuis maximum par photo)**
