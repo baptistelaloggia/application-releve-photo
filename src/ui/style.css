@@ -520,3 +520,10 @@ html, body { overscroll-behavior: none; }
 /* Texte lu par les lecteurs d'écran, mais pas affiché. */
 .visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .camera-derniere { flex-wrap: nowrap; }
+/* Copie des photos d'une visite dans le téléphone (10/12/2026, §A.6 sexdecies). */
+.voile-copie { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / 0.45); display: flex; align-items: flex-end; justify-content: center; padding: 16px; }
+.copie-galerie { width: 100%; max-width: 480px; max-height: 85vh; overflow: auto; }
+.copie-galerie h3 { margin-top: 0; }
+.copie-galerie select { max-width: 100%; }
+.copie-galerie .avertissement { color: var(--avertissement, #8a5a00); }
+.copie-galerie .boutons { display: flex; flex-wrap: wrap; gap: 8px; }

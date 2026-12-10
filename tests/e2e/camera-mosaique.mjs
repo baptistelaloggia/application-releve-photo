@@ -19,6 +19,12 @@ const url = `http://localhost:${serveur.address().port}/`;
 const navigateur = await chromium.launch();
 const contexte = await navigateur.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, permissions: ['camera'] });
 await contexte.addInitScript(() => {
+  // Faux menu de partage d'Android : garde les noms des fichiers partagés.
+  window.__partages = [];
+  navigator.canShare = (d) => Array.isArray(d?.files);
+  navigator.share = async (d) => {
+    window.__partages.push(d.files.map((f) => `${f.name}|${f.type}|${f.size}`));
+  };
   delete window.showDirectoryPicker;
   delete Window.prototype.showDirectoryPicker;
   // Caméra simulée : une scène de local technique, nette ou floue (window.__flou), claire ou
@@ -272,6 +278,19 @@ try {
   assert.equal(await tailleCase(), tailleApres, 'zoom des vignettes gardé');
   await page.goBack();
   await mosaique.waitFor({ state: 'detached' });
+
+  // Copie des photos de la visite dans le téléphone, par le menu de partage (§A.6 sexdecies).
+  await page.getByRole('button', { name: 'Copier les photos dans le téléphone' }).click();
+  const copie = page.getByRole('dialog', { name: 'Copier les photos dans le téléphone' });
+  await copie.getByRole('button', { name: 'Préparer' }).click();
+  await copie.getByRole('button', { name: 'Partager les 4 fichiers' }).click();
+  await copie.getByRole('button', { name: '✓ Partager les 4 fichiers' }).waitFor();
+  const partages = await page.evaluate(() => window.__partages);
+  assert.equal(partages.length, 1);
+  assert.equal(partages[0].length, 4);
+  for (const f of partages[0]) assert.match(f, /^[^/]+_P\d{3}_\d{4}-\d{2}-\d{2}_\d{2}\.jpg\|image\/jpeg\|[1-9]\d+$/, f);
+  await page.goBack();
+  await copie.waitFor({ state: 'detached' });
 
   // Mosaïque de tout le projet, depuis l'écran du projet (le Retour ferme d'abord la fiche du local).
   const titre = page.getByRole('heading', { name: 'Sous-sol fictif' });
