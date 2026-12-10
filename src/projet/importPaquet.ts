@@ -77,6 +77,9 @@ export async function executerImport(
   const compteRendu: string[] = [];
   try {
     progression('Mise à jour des plans, locaux et repères…');
+    // Photos dont l'image a changé sur l'autre appareil (photo tournée) : fichier à remplacer.
+    const empreintesAvant = new Map(espace.photos.map((p) => [p.id, p.empreinte]));
+    const aRemplacer = new Map(fusion.photosModifiees.filter((p) => empreintesAvant.get(p.id) !== p.empreinte).map((p) => [p.id, p]));
     compteRendu.push(...(await espace.appliquerFusion(fusion, (id) => entete.pdfs.get(id), auteur)));
     const voulues = new Map(fusion.photosNouvelles.map((p) => [p.id, p]));
     // Photos déjà connues, annotées ou dotées d'une note vocale sur l'autre appareil : seuls
@@ -91,8 +94,13 @@ export async function executerImport(
         throw new Error(`Le fichier de la photo ${id.slice(0, 8)} est abîmé dans le paquet (empreinte différente). Refaites le paquet sur le téléphone.`);
       }
     };
-    if (voulues.size || annexes.size || aReparer.size) {
-      await lirePhotos(paquet, new Set([...voulues.keys(), ...annexes, ...aReparer]), async (id, fichier, miniature, recues) => {
+    if (voulues.size || annexes.size || aReparer.size || aRemplacer.size) {
+      await lirePhotos(paquet, new Set([...voulues.keys(), ...annexes, ...aReparer, ...aRemplacer.keys()]), async (id, fichier, miniature, recues) => {
+        const nouvelleImage = aRemplacer.get(id);
+        if (nouvelleImage) {
+          await controler(id, fichier, nouvelleImage.empreinte);
+          await espace.remplacerImage(id, { jpeg: fichier, miniature, largeur: nouvelleImage.largeur, hauteur: nouvelleImage.hauteur });
+        }
         if (aReparer.has(id)) {
           const meta = entete.donnees.photos.find((p) => p.id === id)!;
           await controler(id, fichier, meta.empreinte);

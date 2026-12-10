@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { analyserPixels, SEUIL_FLOU } from './nettete';
+import { largeurBords, analyserPixels, SEUIL_FLOU } from './nettete';
 
 /** Scène d'essai : fond uni en haut, motifs (traits, damier) en bas, éclairage lum, grain bruit. */
-function scene(l: number, h: number, lum: number, bruit: number, flou: number) {
+function scene(l: number, h: number, lum: number, bruit: number, flou: number, bouge = 0) {
   let g = new Float32Array(l * h);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < l; x++) {
@@ -16,6 +16,17 @@ function scene(l: number, h: number, lum: number, bruit: number, flou: number) {
       for (let x = 1; x < l - 1; x++) {
         const i = y * l + x;
         t[i] = (g[i - 1] + g[i] + g[i + 1] + g[i - l] + g[i + l]) / 5;
+      }
+    g = t;
+  }
+  // Bougé : moyenne horizontale sur « bouge » pixels (flou directionnel).
+  if (bouge) {
+    const t = new Float32Array(g);
+    for (let y = 0; y < h; y++)
+      for (let x = bouge; x < l; x++) {
+        let somme = 0;
+        for (let k = 0; k < bouge; k++) somme += g[y * l + x - k];
+        t[y * l + x] = somme / bouge;
       }
     g = t;
   }
@@ -46,6 +57,22 @@ describe('netteté', () => {
       expect(nette.nettete).toBeGreaterThanOrEqual(SEUIL_FLOU);
     });
   }
+
+  it('mesure la largeur des bords : bougé dans un seul sens', () => {
+    // Bandes verticales de 40 px, bords nets en y ; bords étalés sur « rampe » pixels en x.
+    const image = (rampe: number) => {
+      const g = new Float32Array(L * H);
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < L; x++) {
+          const p = x % 80;
+          const v = p < 40 ? Math.min(1, p / rampe) : Math.max(0, 1 - (p - 40) / rampe);
+          g[y * L + x] = 40 + 160 * (y % 60 < 30 ? v : 1 - v);
+        }
+      return g;
+    };
+    expect(largeurBords(image(1), L, H)).toBeLessThanOrEqual(3);
+    expect(largeurBords(image(12), L, H)).toBeGreaterThanOrEqual(9);
+  });
 
   it('signale une photo sombre', () => {
     expect(analyserPixels(scene(L, H, 0.15, 0, 0), L, H).sombre).toBe(true);

@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { ouvrirPagePlan } from '../../pdf/pdf';
+import { ecrireApercuPlan, lireApercuPlan } from '../../stockage/registre';
 import { texteErreur } from '../commun';
 import { MoteurVue } from './MoteurVue';
 
@@ -113,6 +114,9 @@ export const VisionneusePlan = forwardRef<CommandesVisionneuse, Props>(function 
             annulerAppuiLong();
             pincement.current = performance.now();
           },
+        }, {
+          lire: () => lireApercuPlan(cle),
+          ecrire: (image) => void ecrireApercuPlan(cle, image).catch(() => undefined),
         });
         if (focus) moteur.current.centrerSur(focus.x, focus.y);
         setEtat('pret');

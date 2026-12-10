@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { annotationTouchee, annotationValide, couperLignes, deplacerAnnotation, resumeAnnotations, svgAnnotations } from './annotations';
+import { annotationTouchee, annotationValide, couperLignes, deplacerAnnotation, resumeAnnotations, svgAnnotations, tournerAnnotations } from './annotations';
 import { cheminAnnotee, cheminNoteVocale, estFichierAnnexe } from './nommage';
 import type { Annotation } from './types';
 
@@ -65,5 +65,20 @@ describe('annotations', () => {
     // Tri alphabétique : la photo, ses annexes, puis la photo suivante.
     const noms = [f.replace('_01.jpg', '_02.jpg'), cheminNoteVocale(f, 'm4a'), cheminAnnotee(f), f].sort();
     expect(noms).toEqual([f, cheminAnnotee(f), cheminNoteVocale(f, 'm4a'), f.replace('_01.jpg', '_02.jpg')]);
+  });
+
+  it('tourne les annotations avec la photo (quart de tour)', () => {
+    const a: Annotation[] = [
+      { type: 'ok', x: 0.2, y: 0.1 },
+      { type: 'cercle', x: 0.5, y: 0.5, rx: 0.1, ry: 0.3 },
+      { type: 'trait', points: [[0, 0], [1, 0]] },
+    ];
+    expect(tournerAnnotations(a, 1)).toEqual([
+      { type: 'ok', x: 0.9, y: 0.2 },
+      { type: 'cercle', x: 0.5, y: 0.5, rx: 0.3, ry: 0.1 },
+      { type: 'trait', points: [[1, 0], [1, 1]] },
+    ]);
+    // Un tour à droite puis un tour à gauche : retour au point de départ.
+    expect(tournerAnnotations(tournerAnnotations(a, 1), -1)).toEqual(a);
   });
 });

@@ -224,29 +224,19 @@ export function EditeurAnnotations({ espace, photo, surFermer, surEnregistre }: 
 
   return (
     <div className="editeur-annotations" role="dialog" aria-label="Annoter la photo">
-      <div className="annot-outils" role="toolbar" aria-label="Outils d'annotation">
-        {OUTILS.map((o) => (
-          <button
-            key={o.outil}
-            className={`annot-outil annot-${o.outil}${outil === o.outil ? ' actif' : ''}`}
-            title={o.titre}
-            aria-label={o.titre}
-            aria-pressed={outil === o.outil}
-            onClick={() => setOutil(o.outil)}
-          >
-            {o.libelle}
-          </button>
-        ))}
+      <div className="annot-bas annot-haut">
+        <span className="discret">
+          {deplacee !== null
+            ? 'Déplacement : glissez, puis relâchez.'
+            : `${OUTILS.find((o) => o.outil === outil)?.titre} · appui long sur une annotation pour la déplacer`}
+        </span>
+        {erreur && <span className="texte-erreur">{erreur}</span>}
         <span className="annot-espace" />
-        <button className="petit" disabled={!annotations.length || occupe} onClick={() => setAnnotations((l) => l.slice(0, -1))}>
-          ↶ Annuler
+        <button disabled={occupe} onClick={() => (!modifie || confirm('Abandonner les modifications ?')) && surFermer()}>
+          Fermer
         </button>
-        <button
-          className="petit"
-          disabled={!annotations.length || occupe}
-          onClick={() => confirm('Effacer toutes les annotations ?') && setAnnotations([])}
-        >
-          Tout effacer
+        <button className="principal" disabled={occupe || !modifie || !taille} onClick={() => void enregistrer()}>
+          {occupe ? 'Enregistrement…' : 'Enregistrer'}
         </button>
       </div>
       <div className="annot-zone">
@@ -295,19 +285,29 @@ export function EditeurAnnotations({ espace, photo, surFermer, surEnregistre }: 
           </button>
         </form>
       )}
-      <div className="annot-bas">
-        <span className="discret">
-          {deplacee !== null
-            ? 'Déplacement : glissez, puis relâchez.'
-            : `${OUTILS.find((o) => o.outil === outil)?.titre} · appui long sur une annotation pour la déplacer`}
-        </span>
-        {erreur && <span className="texte-erreur">{erreur}</span>}
+      <div className="annot-outils" role="toolbar" aria-label="Outils d'annotation">
+        {OUTILS.map((o) => (
+          <button
+            key={o.outil}
+            className={`annot-outil annot-${o.outil}${outil === o.outil ? ' actif' : ''}`}
+            title={o.titre}
+            aria-label={o.titre}
+            aria-pressed={outil === o.outil}
+            onClick={() => setOutil(o.outil)}
+          >
+            {o.libelle}
+          </button>
+        ))}
         <span className="annot-espace" />
-        <button disabled={occupe} onClick={() => (!modifie || confirm('Abandonner les modifications ?')) && surFermer()}>
-          Fermer
+        <button className="petit" disabled={!annotations.length || occupe} onClick={() => setAnnotations((l) => l.slice(0, -1))}>
+          ↶ Annuler
         </button>
-        <button className="principal" disabled={occupe || !modifie || !taille} onClick={() => void enregistrer()}>
-          {occupe ? 'Enregistrement…' : 'Enregistrer'}
+        <button
+          className="petit"
+          disabled={!annotations.length || occupe}
+          onClick={() => confirm('Effacer toutes les annotations ?') && setAnnotations([])}
+        >
+          Tout effacer
         </button>
       </div>
     </div>

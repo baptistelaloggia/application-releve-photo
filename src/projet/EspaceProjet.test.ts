@@ -587,4 +587,19 @@ describe('mode « local » du plan', () => {
     await e.modifierLocal(a.id, { nom: 'Chaufferie', numero: null, surface: null, x: 0.1, y: 0.1 }, 'BL');
     expect((await e.creerLocalAuto(planId, 0.7, 0.7, 'BL')).nom).toBe('Local 01');
   });
+
+  it('renomme un local créé sur place après sa première photo (dossier rangé)', async () => {
+    const s = new StockageMemoire();
+    const e = await EspaceProjet.creer(s, infos, 'BL');
+    await e.importerPlan({ fichier: pdf('A'), nomOrigine: 'a.pdf', codeNiveau: 'R+1', indice: 'A', pages: 1 }, 'BL');
+    const planId = e.plans[0].id;
+    const l = await e.creerLocalAuto(planId, 0.4, 0.4, 'BL');
+    const r = await e.creerRepere(planId, 0.4, 0.4, 'BL', l.id);
+    const jpeg = new Blob(['x'], { type: 'image/jpeg' });
+    await e.ajouterPhoto({ repereId: r.id, jpeg, miniature: jpeg, largeur: 1, hauteur: 1, source: 'appli', prisLe: new Date(2026, 11, 9) }, 'BL');
+    const avant = e.photos[0].fichier;
+    await e.modifierLocal(l.id, { ...l, nom: 'Sous-station' }, 'BL');
+    expect(avant).toContain('Local-01');
+    expect(e.photos[0].fichier).toContain('R+1.Sous-station/');
+  });
 });

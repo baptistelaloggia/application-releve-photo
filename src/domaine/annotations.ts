@@ -212,3 +212,32 @@ export function resumeAnnotations(annotations: Annotation[] | undefined): string
   for (const a of annotations) compte.set(noms[a.type], (compte.get(noms[a.type]) ?? 0) + 1);
   return [...compte].map(([k, v]) => `${v} ${k}${v > 1 && k.length > 1 ? 's' : ''}`).join(', ');
 }
+
+/**
+ * Annotations d'une photo tournée d'un quart de tour (10/12/2026) : sens horaire (1) ou
+ * antihoraire (-1). Les coordonnées étant relatives à l'image, un point (x, y) devient
+ * (1 − y, x) en sens horaire, (y, 1 − x) en sens antihoraire ; les rayons d'un cercle s'échangent.
+ */
+export function tournerAnnotations(annotations: Annotation[], sens: 1 | -1): Annotation[] {
+  const r = (v: number) => Math.round(v * 1e6) / 1e6;
+  const t = (x: number, y: number): [number, number] => (sens === 1 ? [r(1 - y), r(x)] : [r(y), r(1 - x)]);
+  return annotations.map((a) => {
+    switch (a.type) {
+      case 'trait':
+        return { ...a, points: a.points.map(([x, y]) => t(x, y)) };
+      case 'bulle': {
+        const [x, y] = t(a.x, a.y);
+        const [px, py] = t(a.px, a.py);
+        return { ...a, x, y, px, py };
+      }
+      case 'cercle': {
+        const [x, y] = t(a.x, a.y);
+        return { ...a, x, y, rx: a.ry, ry: a.rx };
+      }
+      default: {
+        const [x, y] = t(a.x, a.y);
+        return { ...a, x, y };
+      }
+    }
+  });
+}

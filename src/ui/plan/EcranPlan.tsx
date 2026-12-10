@@ -3,7 +3,7 @@ import { useRetour } from '../retour';
 import type { LocalDetecte, StyleEtiquette } from '../../domaine/locaux';
 import type { Local, Photo } from '../../domaine/types';
 import { dateLocale } from '../../domaine/nommage';
-import { compresserPhoto } from '../../photo/compression';
+import { compresserPhoto, type QuartDeTour } from '../../photo/compression';
 import { extensionVideo, miniatureVideo } from '../../photo/enregistrement';
 import { CameraTerrain } from '../photo/CameraTerrain';
 import { VisionneusePhoto } from '../photo/VisionneusePhoto';
@@ -119,13 +119,13 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
     prisLe: Date,
     repereId: string | null,
     nomOrigine?: string,
-    tags: string[] = [],
     nettete?: number,
+    quart: QuartDeTour = 0,
   ): Promise<Photo | null> {
     setEnAttente((n) => n + 1);
     const tache = file.current.then(async () => {
       try {
-        const c = await compresserPhoto(original);
+        const c = await compresserPhoto(original, quart);
         return await espace.ajouterPhoto(
           {
             repereId,
@@ -136,7 +136,6 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
             source,
             prisLe: source !== 'appli' && c.dateExif ? c.dateExif : prisLe,
             nomOrigine,
-            tags,
             nettete,
           },
           auteur,
@@ -160,7 +159,6 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
     prisLe: Date,
     repereId: string | null,
     nomOrigine?: string,
-    tags: string[] = [],
   ): Promise<Photo | null> {
     setEnAttente((n) => n + 1);
     const tache = file.current.then(async () => {
@@ -178,7 +176,6 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
             prisLe,
             nomOrigine,
             video: { extension, duree: m.duree },
-            tags,
           },
           auteur,
         );
@@ -574,13 +571,10 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
         >
           {plansTries.map(({ p, n }) => (
             <option key={p.id} value={p.id}>
-              {n.code} · {espace.libelle(n)}
+              {n.code} · {espace.libelle(n)} ({espace.photosDuPlan(p.id).length})
             </option>
           ))}
         </select>
-        <span className="discret mono">
-          {plan.fichier.split('/').pop()} · ind. {plan.indice}
-        </span>
         {/* Appui sur un repère ou une étiquette : photo (📷) ou consultation (👁). Un appui bascule (19/11/2026). */}
         <button
           className={`bascule-appui ${appuiRepere}`}
@@ -872,9 +866,9 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
           calques={photosCalque(camera.repereId)}
           reference={referenceCalque(camera.repereId)}
           enAttente={enAttente}
-          surCapture={(photo, source, prisLe, tags, nettete) => enregistrerPhoto(photo, source, prisLe, camera.repereId, undefined, tags, nettete)}
+          surCapture={(photo, source, prisLe, nettete, quart) => enregistrerPhoto(photo, source, prisLe, camera.repereId, undefined, nettete, quart)}
           surModifie={() => setVersion((v) => v + 1)}
-          surVideo={(fichier, source, prisLe, tags, nom) => enregistrerVideo(fichier, source, prisLe, camera.repereId, nom, tags)}
+          surVideo={(fichier, source, prisLe) => enregistrerVideo(fichier, source, prisLe, camera.repereId)}
           surFermer={() => {
             if (camera.nouveau && camera.repereId) setARattacher(camera.repereId);
             // Local créé par l'appui long : sa fiche s'ouvre, pour le renommer.

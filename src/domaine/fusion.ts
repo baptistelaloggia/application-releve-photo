@@ -188,8 +188,14 @@ export function fusionner(cible: DonneesProjet, paquet: DonneesProjet): Resultat
     const meme = cible.photos.find((x) => x.id === p.id);
     if (meme) {
       const tagsChanges = JSON.stringify(p.tags ?? []) !== JSON.stringify(meme.tags ?? []);
-      if (dateModifPhoto(p) > dateModifPhoto(meme) && (p.repereId !== meme.repereId || p.commentaire !== meme.commentaire || tagsChanges || annexesChangees(meme, p))) {
+      // Image modifiée sur l'autre appareil (photo tournée, 10/12/2026) : même identifiant, autre empreinte.
+      const imageChangee = p.empreinte !== meme.empreinte;
+      if (
+        dateModifPhoto(p) > dateModifPhoto(meme) &&
+        (p.repereId !== meme.repereId || p.commentaire !== meme.commentaire || tagsChanges || imageChangee || annexesChangees(meme, p))
+      ) {
         const maj: Photo = { ...meme, repereId: p.repereId, commentaire: p.commentaire, modifieLe: p.modifieLe };
+        if (imageChangee) Object.assign(maj, { empreinte: p.empreinte, taille: p.taille, largeur: p.largeur, hauteur: p.hauteur });
         delete maj.annotations;
         delete maj.noteVocale;
         delete maj.tags;
@@ -208,7 +214,7 @@ export function fusionner(cible: DonneesProjet, paquet: DonneesProjet): Resultat
     r.photosNouvelles.push(p);
   }
   if (doublons) cr.push(`${doublons} photo${doublons > 1 ? 's' : ''} déjà présente${doublons > 1 ? 's' : ''} (même contenu), ignorée${doublons > 1 ? 's' : ''}.`);
-  if (r.photosModifiees.length) cr.push(`${r.photosModifiees.length} photo(s) reclassée(s), commentée(s) ou annotée(s) sur l'autre appareil.`);
+  if (r.photosModifiees.length) cr.push(`${r.photosModifiees.length} photo(s) reclassée(s), commentée(s), annotée(s) ou tournée(s) sur l'autre appareil.`);
   return r;
 }
 

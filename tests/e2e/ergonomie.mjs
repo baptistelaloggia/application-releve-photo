@@ -2,7 +2,7 @@
 //   1. pincement à deux doigts posés sur des étiquettes de locaux : le plan zoome ;
 //   2. la ligne d'un niveau ouvre le plan (sans lien souligné) ;
 //   3. dictée « 🎙 Dicter » (reconnaissance simulée) : sigles corrigés (« cé té a » → CTA),
-//      commentaire et tags de la photo ;
+//      commentaire de la photo ;
 //   4. visionneuse : détails en glissant vers le haut, zoom à deux doigts, photo supprimée en glissant
 //      vers le bas (« Annuler » possible).
 // Usage : npm run build && node tests/e2e/ergonomie.mjs   (CAPTURES=dossier pour les captures)
@@ -100,7 +100,7 @@ try {
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Prendre la photo' }).click();
   await page.waitForFunction(() => !/enregistrement/.test(document.querySelector('.camera-compteur')?.textContent ?? ''), null, { timeout: 60_000 });
   await page.locator('.camera-derniere').getByRole('button', { name: '🎙 Dicter' }).click();
-  await page.locator('.camera-info', { hasText: '« CTA non conforme, calorifuge absent » · tags : Non conforme, Calorifuge, CTA' }).waitFor({ timeout: 15_000 });
+  await page.locator('.camera-info', { hasText: '« CTA non conforme, calorifuge absent » ajouté au commentaire' }).waitFor({ timeout: 15_000 });
   await capture('3-dictee');
   await page.goBack();
   await page.locator('.camera').waitFor({ state: 'detached' });

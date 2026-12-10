@@ -51,9 +51,16 @@ await contexte.addInitScript(() => {
       }
     };
     dessiner();
-    setInterval(dessiner, 100);
+    // Arrêté avec la piste : sinon chaque ouverture de la visée ajoute un dessin flou en boucle, qui
+    // finit par saturer le navigateur (une seconde par accès aux fichiers).
+    const minuteur = setInterval(dessiner, 100);
     const flux = c.captureStream(15);
     const piste = flux.getVideoTracks()[0];
+    const arreter = piste.stop.bind(piste);
+    piste.stop = () => {
+      clearInterval(minuteur);
+      arreter();
+    };
     piste.getCapabilities = () => ({ torch: true, zoom: { min: 0.5, max: 4 } });
     piste.applyConstraints = async (r) => void window.__reglages.push(JSON.stringify(r));
     return flux;
@@ -94,8 +101,8 @@ try {
   await page.locator('.marqueur .marqueur-libelle', { hasText: 'CHAUFFERIE' }).click();
   await page.locator('.camera-declencheur:not([disabled])').waitFor({ timeout: 30_000 });
   await page.getByRole('button', { name: '🔦 Lampe' }).click();
-  await page.getByRole('button', { name: '⤢ 1×' }).click();
-  await page.getByRole('button', { name: '⤢ 0,5×' }).waitFor();
+  await page.getByRole('button', { name: '⤢ ×0,5' }).click();
+  await page.locator('button[aria-pressed="true"]', { hasText: '⤢ ×0,5' }).waitFor();
   const reglages = await page.evaluate(() => window.__reglages);
   assert.deepEqual(reglages, ['{"advanced":[{"torch":true}]}', '{"advanced":[{"zoom":0.5}]}']);
   await page.getByRole('button', { name: '🔦 Lampe' }).click(); // lampe éteinte
@@ -131,6 +138,21 @@ try {
   await page.getByRole('button', { name: 'Garder' }).click();
   await page.waitForFunction(() => !/enregistrement/.test(document.querySelector('.camera-compteur')?.textContent ?? ''), null, { timeout: 60_000 });
   assert.match(await page.locator('.camera-compteur').innerText(), /^2 prises/);
+  // Accès aux dernières photos depuis la visée (à la place de « Appareil du téléphone »).
+  await page.getByRole('button', { name: 'Dernières photos prises' }).click();
+  await page.locator('.camera .mosaique').waitFor();
+  assert.equal(await page.locator('.camera .mosaique .mosaique-case').count(), 2);
+  await capture('3b-dernieres');
+  await page.goBack(); // Retour : ferme la mosaïque, la visée reste ouverte
+  await page.locator('.camera .mosaique').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('.camera').count(), 1);
+  await page.goBack();
+  await page.locator('.camera').waitFor({ state: 'detached' });
+  // Réouverture : le grand angle (×0,5) est repris, la lampe éteinte reste éteinte.
+  await page.evaluate(() => (window.__reglages = []));
+  await page.locator('.marqueur .marqueur-libelle', { hasText: 'CHAUFFERIE' }).click();
+  await page.locator('button[aria-pressed="true"]', { hasText: '⤢ ×0,5' }).waitFor({ timeout: 10_000 });
+  assert.deepEqual(await page.evaluate(() => window.__reglages), ['{"advanced":[{"zoom":0.5}]}']);
   await page.goBack();
   await page.locator('.camera').waitFor({ state: 'detached' });
 
@@ -173,6 +195,7 @@ try {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: doigt });
   await page.waitForTimeout(800);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(1500); await capture('dbg-local');
   await page.locator('.camera-titre', { hasText: 'Local 01' }).waitFor({ timeout: 15_000 });
   await page.locator('.camera-declencheur:not([disabled])').waitFor({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Prendre la photo' }).click();
@@ -190,15 +213,75 @@ try {
   assert.equal(await page.getByText('Introuvable').count(), 0, 'pas d’erreur au renommage');
   await capture('6-mode-local');
 
+  // 5. Photo prise téléphone tenu en paysage, écran resté en portrait (10/12/2026) : tournée
+  //    d'office. La visée simulée fait 1 280 × 960 ; haut du téléphone à gauche → quart antihoraire.
+  await page.evaluate(() => (window.__flou = false));
+  await page.goBack(); // fiche du local fermée
+  await page.locator('.marqueur .marqueur-libelle', { hasText: 'CHAUFFERIE' }).click();
+  await page.locator('.camera-declencheur:not([disabled])').waitFor({ timeout: 30_000 });
+  await page.evaluate(() => {
+    const e = new Event('devicemotion');
+    e.accelerationIncludingGravity = { x: 9.8, y: 0.3, z: 0 };
+    window.dispatchEvent(e);
+  });
+  await page.getByRole('button', { name: 'Prendre la photo' }).click();
+  await page.waitForFunction(() => /1 prise/.test(document.querySelector('.camera-compteur')?.textContent ?? ''), null, { timeout: 30_000 });
+  await page.waitForFunction(() => !/enregistrement/.test(document.querySelector('.camera-compteur')?.textContent ?? ''), null, { timeout: 60_000 });
+  await page.goBack();
+  await page.locator('.camera').waitFor({ state: 'detached' });
+  const dimensions = () =>
+    page.evaluate(async () => {
+      let d = await navigator.storage.getDirectory();
+      d = await d.getDirectoryHandle('projets');
+      for await (const [n, h] of d.entries()) if (n.includes('Sous-sol')) d = h;
+      d = await (await d.getDirectoryHandle('_data')).getDirectoryHandle('photos');
+      const photos = [];
+      for await (const [, f] of d.entries()) photos.push(JSON.parse(await (await f.getFile()).text()));
+      const p = photos.sort((a, b) => b.prisLe.localeCompare(a.prisLe))[0];
+      return `${p.largeur}×${p.hauteur}`;
+    });
+  assert.equal(await dimensions(), '960×1280', 'photo en paysage tournée');
+  // Le niveau affiche son nombre de photos dans la liste, sans le nom du fichier PDF.
+  assert.match(await page.getByLabel('Niveau affiché').locator('option:checked').innerText(), /R\+1 · .* \(4\)$/);
+  assert.equal(await page.getByText(/\.pdf · ind\./).count(), 0);
+
+  // 6. Rotation à la main dans la visionneuse : ↻ remet la photo en paysage.
+  await page.getByRole('button', { name: 'Toutes les photos du niveau' }).click();
+  await mosaique.waitFor();
+  // Zoom des vignettes (PC) : plus grandes, et gardé à la réouverture.
+  const tailleCase = () => mosaique.evaluate((e) => e.style.getPropertyValue('--case'));
+  const tailleAvant = await tailleCase();
+  await mosaique.getByRole('button', { name: 'Vignettes plus grandes' }).click();
+  await mosaique.getByRole('button', { name: 'Vignettes plus grandes' }).click();
+  const tailleApres = await tailleCase();
+  assert.ok(parseInt(tailleApres) > parseInt(tailleAvant), `vignettes agrandies (${tailleAvant} → ${tailleApres})`);
+  await capture('7-mosaique-zoom');
+  // Ordre de la mosaïque : CHAUFFERIE (3 photos, la dernière est celle prise en paysage), puis Sous-station.
+  await mosaique.locator('.mosaique-case').nth(2).click();
+  await voile.waitFor();
+  assert.equal(await voile.locator('.photo-position').innerText(), '3/4');
+  await voile.getByRole('button', { name: 'Détails et outils' }).click();
+  await voile.getByRole('button', { name: 'Tourner à droite' }).click();
+  for (let i = 0; i < 50 && (await dimensions()) !== '1280×960'; i++) await page.waitForTimeout(200);
+  assert.equal(await dimensions(), '1280×960', 'photo tournée à la main');
+  await page.goBack();
+  await voile.waitFor({ state: 'detached' });
+  await page.goBack();
+  await mosaique.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Toutes les photos du niveau' }).click();
+  assert.equal(await tailleCase(), tailleApres, 'zoom des vignettes gardé');
+  await page.goBack();
+  await mosaique.waitFor({ state: 'detached' });
+
   // Mosaïque de tout le projet, depuis l'écran du projet (le Retour ferme d'abord la fiche du local).
   const titre = page.getByRole('heading', { name: 'Sous-sol fictif' });
   for (let i = 0; i < 3 && !(await titre.isVisible()); i++) {
     await page.goBack();
     await page.waitForTimeout(300);
   }
-  await page.getByRole('button', { name: '▦ Toutes les photos du projet (3)' }).click();
+  await page.getByRole('button', { name: '▦ Toutes les photos du projet (4)' }).click();
   await mosaique.waitFor();
-  assert.equal(await mosaique.locator('.mosaique-case').count(), 3);
+  assert.equal(await mosaique.locator('.mosaique-case').count(), 4);
   await page.goBack();
   await page.getByRole('heading', { name: 'Sous-sol fictif' }).waitFor();
 

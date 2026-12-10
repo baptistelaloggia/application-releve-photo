@@ -92,16 +92,20 @@ Lot 0 Cadrage → 1 Socle → 2 Plans et locaux → 3 Terrain → 4 Synchro zip 
   et écran plan (détection, fiche local). Détection des locaux : `src/domaine/locaux.ts` ; recherche :
   `src/domaine/recherche.ts`. Photos : `src/photo/` (compression, EXIF, caméra) et `src/ui/photo/`
   (visée, miniatures, visionneuse) ; panneaux terrain : `src/ui/plan/PanneauxTerrain.tsx`.
-  Vidéos et notes vocales : `src/photo/enregistrement.ts` (MediaRecorder) ; annotations dessinées : règles et dessin
+  Vidéos : `src/photo/enregistrement.ts` (MediaRecorder) ; annotations dessinées : règles et dessin
   SVG `src/domaine/annotations.ts`, copie annotée `src/photo/annotation.ts`, éditeur `src/ui/photo/EditeurAnnotations.tsx`.
-  Fichiers rangés à côté d'une photo (`_annote.jpg`, `_note.wav`) : CONCEPTION §A.6 octies.
+  Fichiers rangés à côté d'une photo (`_annote.jpg`, anciennes notes `_note.wav`) : CONCEPTION §A.6 octies.
   Suivi dans le temps (lot 6) : calque dans la visée (`CameraTerrain`, prop `reference`), comparaison avant / après
   et frise `src/ui/photo/ComparaisonPhotos.tsx`, direction de prise de vue `Repere.visee` (cône sur le plan) ; calque et
   avant / après seulement sur les **repères de suivi** (`Repere.suivi`).
-  Tags (CONCEPTION §A.6 decies) : catalogue et reconnaissance dans une phrase `src/domaine/tags.ts`, barre de puces
-  `src/ui/photo/BarreTags.tsx`, mémoire sur l'appareil (`registre.ts`) ; transcription des notes vocales
-  `src/photo/transcription.ts` (service vocal de Chrome, **avec accord de l'utilisateur** : écart à §A.4 signalé).
-  Dictée « 🎙 Dicter » et correcteur des sigles du métier (« cé té a » → CTA) : `src/domaine/dictee.ts`.
+  **Tags et notes vocales retirés le 09/12/2026** (CONCEPTION §A.6 quattuordecies) : données existantes conservées,
+  plus affichées. Commentaire : « 📝 Note » au clavier, ou dictée « 🎙 Dicter » (`src/ui/photo/Dictee.tsx`,
+  `src/photo/transcription.ts` : service vocal de Chrome, **avec accord de l'utilisateur** : écart à §A.4 signalé) et
+  correcteur des sigles du métier (« cé té a » → CTA) : `src/domaine/dictee.ts` (catalogue `src/domaine/tags.ts`).
+  Visée : outils en bas à droite, dernier mode (lampe, flash, ×0,5) mémorisé, miniature → mosaïque des dernières photos.
+  Plan : aperçu gardé sur l'appareil (`lireApercuPlan`), affiché avant le rendu net.
+  Rotation des photos (CONCEPTION §A.6 quindecies) : automatique en paysage (`devicemotion`), ↺ / ↻ dans la
+  visionneuse (`tournerPhoto`, `remplacerImage`, `tournerAnnotations`) ; mosaïque zoomable (− / +, Ctrl + molette).
   Détection des locaux : zones exclues (cartouche, légende) et style de référence des étiquettes (police, taille, casse).
   Détection d'après un exemple : encadré tracé sur le plan (`src/ui/plan/CadreSelection.tsx`, `styleDansCadre`) ;
   suppression multiple et annulation des locaux (`supprimerLocaux`, `restaurerLocaux`).
