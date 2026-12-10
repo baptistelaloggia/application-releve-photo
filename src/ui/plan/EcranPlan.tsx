@@ -8,6 +8,7 @@ import { extensionVideo, miniatureVideo } from '../../photo/enregistrement';
 import { CameraTerrain } from '../photo/CameraTerrain';
 import { VisionneusePhoto } from '../photo/VisionneusePhoto';
 import { MosaiquePhotos } from '../photo/MosaiquePhotos';
+import { CopieGalerie, partageFichiersDisponible } from '../photo/CopieGalerie';
 import { ComparaisonPhotos } from '../photo/ComparaisonPhotos';
 import { FicheRepere, PanneauPanier, PanneauTerrain, PhotosDuLocal } from './PanneauxTerrain';
 import type { EspaceProjet, ResultatLocal, SaisieLocal } from '../../projet/EspaceProjet';
@@ -69,6 +70,9 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
   const [photoOuverte, setPhotoOuverte] = useState<{ photos: Photo[]; index: number } | null>(null);
   /** Mosaïque plein écran des photos du niveau (09/12/2026). */
   const [mosaique, setMosaique] = useState(false);
+  // Copie des photos d'une visite dans le téléphone, par le menu de partage (§A.6 sexdecies).
+  const [copie, setCopie] = useState(false);
+  const [partagePossible] = useState(partageFichiersDisponible);
   useRetour(mosaique, () => setMosaique(false), 3);
   const [info, setInfo] = useState<string | null>(null);
 
@@ -610,6 +614,12 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
           <span aria-hidden="true">▦</span>
           <span className="bascule-appui-texte">Photos</span>
         </button>
+        {partagePossible && (
+          <button className="bouton-photos" onClick={() => setCopie(true)} aria-label="Copier les photos dans le téléphone" title="Copier les photos d'une visite dans le téléphone (galerie, Google Photos…)">
+            <span aria-hidden="true">📲</span>
+            <span className="bascule-appui-texte">Copier</span>
+          </button>
+        )}
         {enAttente > 0 && <span className="enregistrement">Enregistrement de {enAttente} photo{enAttente > 1 ? 's' : ''}…</span>}
         <div className="barre-recherche-plan">
           <BarreRecherche espace={espace} surChoix={choisirResultat} />
@@ -879,6 +889,11 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
             setCamera(null);
           }}
         />
+      )}
+      {copie && (
+        <div className="voile-copie" onClick={(e) => e.target === e.currentTarget && setCopie(false)}>
+          <CopieGalerie espace={espace} surFermer={() => setCopie(false)} />
+        </div>
       )}
       {mosaique && (
         <MosaiquePhotos

@@ -106,6 +106,8 @@ Lot 0 Cadrage → 1 Socle → 2 Plans et locaux → 3 Terrain → 4 Synchro zip 
   Plan : aperçu gardé sur l'appareil (`lireApercuPlan`), affiché avant le rendu net.
   Rotation des photos (CONCEPTION §A.6 quindecies) : automatique en paysage (`devicemotion`), ↺ / ↻ dans la
   visionneuse (`tournerPhoto`, `remplacerImage`, `tournerAnnotations`) ; mosaïque zoomable (− / +, Ctrl + molette).
+  Copie des photos d'une visite dans le téléphone (galerie, Google Photos) par le menu de partage : bouton 📲 du plan,
+  `src/ui/photo/CopieGalerie.tsx` (CONCEPTION §A.6 sexdecies, écart à §A.4 signalé, action volontaire).
   Détection des locaux : zones exclues (cartouche, légende) et style de référence des étiquettes (police, taille, casse).
   Détection d'après un exemple : encadré tracé sur le plan (`src/ui/plan/CadreSelection.tsx`, `styleDansCadre`) ;
   suppression multiple et annulation des locaux (`supprimerLocaux`, `restaurerLocaux`).

@@ -496,6 +496,25 @@ Constat d'une visite en sous-sol : visée lente et figée à l'ouverture, page b
 - **Écran du plan** : le nom du fichier PDF et l'indice ne s'affichent plus à côté du niveau ; la liste des niveaux indique le nombre de photos de chacun, « R+1 · Étage 1 (24) ».
 - **Validation** : `camera-mosaique.mjs` (photo en paysage tournée d'office, rotation à la main, zoom gardé, nombre de photos du niveau) ; tests unitaires de `tournerAnnotations` et de la fusion d'une photo tournée.
 
+## A.6 sexdecies Copie des photos dans le téléphone (10/12/2026)
+
+**Besoin :** les photos prises par l'appli n'apparaissent pas dans la galerie du téléphone, ni donc dans Google Photos.
+Une PWA ne peut pas écrire dans la galerie : seules les applis du Play Store le peuvent.
+
+**Solution retenue (option 1) :** bouton **📲 Copier** sur l'écran du plan, à côté de ▦.
+- On choisit la date de la visite (la plus récente par défaut), puis « Préparer », puis « Partager ».
+- Le menu de partage d'Android s'ouvre avec les photos et vidéos du jour, sous leur nom rangé (`XXX_R+1.TGBT_P001_…jpg`).
+  L'utilisateur choisit l'appli de destination : « Fichiers » (copie dans le téléphone) ou Google Photos.
+- Lots de 20 fichiers par partage [À VÉRIFIER : limite réelle selon les téléphones] ; chaque lot a son bouton, car
+  le navigateur n'autorise un partage que juste après un appui.
+- Le bouton n'apparaît que si le navigateur sait partager des fichiers (Chrome Android ; Edge sous Windows selon la version).
+- **Action toujours volontaire, jamais automatique.** Le fichier rangé dans le projet n'est pas modifié.
+
+⚠️ **Écart à §A.4 (pas de service cloud tiers), signalé et accepté par l'utilisateur le 10/12/2026 :** si la
+destination choisie est Google Photos (ou un autre service en ligne), les photos du client sont copiées sur un compte
+extérieur à l'entreprise, souvent personnel. L'appli l'indique dans le panneau. **À faire valider par la DSI** avant un
+usage généralisé ; une copie dans « Fichiers » sans sauvegarde en ligne reste sur le téléphone.
+
 ## A.7 Fonctions prévues
 
 **Terrain (priorité absolue : 2 appuis maximum par photo)**
