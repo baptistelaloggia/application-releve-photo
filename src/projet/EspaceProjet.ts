@@ -1409,6 +1409,36 @@ export class EspaceProjet {
 
   // ---------------------------------------------------------------- réparation
 
+  /**
+   * Remplace l'image d'une photo par une version modifiée (photo tournée, 10/12/2026) : même
+   * chemin, nouvelle empreinte, dimensions et miniature. Les annotations, tournées avec la photo,
+   * et leur copie annotée sont remplacées aussi.
+   */
+  async remplacerImage(
+    photoId: string,
+    image: { jpeg: Blob; miniature: Blob | null; largeur: number; hauteur: number; annotations?: Annotation[]; copieAnnotee?: Blob | null },
+  ): Promise<Photo> {
+    const photo = this.photos.find((p) => p.id === photoId);
+    if (!photo) throw new Error('Photo introuvable.');
+    if (photo.type === 'video') throw new Error('Les vidéos ne se tournent pas.');
+    await this.stockage.ecrireFichier(photo.fichier, image.jpeg);
+    if (image.miniature) await this.stockage.ecrireFichier(photo.miniature, image.miniature);
+    const maj: Photo = {
+      ...photo,
+      largeur: image.largeur,
+      hauteur: image.hauteur,
+      taille: image.jpeg.size,
+      empreinte: await calculerEmpreinte(image.jpeg),
+      modifieLe: maintenant(),
+    };
+    if (image.annotations?.length && image.copieAnnotee) {
+      await this.stockage.ecrireFichier(cheminAnnotee(photo.fichier), image.copieAnnotee);
+      maj.annotations = image.annotations;
+    }
+    await this.ecrirePhoto(maj);
+    return maj;
+  }
+
   /** Remplace le fichier d'une photo déjà rangée par une copie saine (même empreinte, contrôlée avant). */
   async reparerFichierPhoto(id: string, fichier: Blob): Promise<void> {
     const photo = this.photos.find((p) => p.id === id);

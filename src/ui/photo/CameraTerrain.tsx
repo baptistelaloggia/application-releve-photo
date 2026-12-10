@@ -13,6 +13,7 @@ import {
   texteErreurCamera,
   type Appareil,
 } from '../../photo/camera';
+import type { QuartDeTour } from '../../photo/compression';
 import { analyserImage, luminositeVisee, SEUIL_SOMBRE, type AnalysePhoto } from '../../photo/nettete';
 import {
   DEBIT_AUDIO,
@@ -40,7 +41,7 @@ interface Props {
   /** Photos en cours de compression et d'enregistrement. */
   enAttente: number;
   /** Enregistre une photo ; renvoie la photo enregistrée (null en cas d'échec). */
-  surCapture: (photo: Blob, source: 'appli' | 'appareil', prisLe: Date, nettete?: number) => Promise<Photo | null>;
+  surCapture: (photo: Blob, source: 'appli' | 'appareil', prisLe: Date, nettete?: number, quart?: QuartDeTour) => Promise<Photo | null>;
   /** Après la suppression d'une photo floue depuis la visée. */
   surModifie?: () => void;
   /** Enregistre une vidéo. */
@@ -65,6 +66,20 @@ type Mode = 'photo' | 'video';
  */
 /** Durée pendant laquelle une photo nette reste figée à l'écran, pour vérification (09/12/2026 : 3 s). */
 const DUREE_REVUE = 3000;
+
+/**
+ * Téléphone tenu en paysage alors que l'écran est resté en portrait (rotation automatique de
+ * l'écran désactivée, 10/12/2026) : la photo doit être tournée d'un quart de tour.
+ * Sur Android, l'accélération « avec gravité » pointe vers le haut : x ≈ +9,8 quand le haut du
+ * téléphone est tourné vers la gauche, −9,8 vers la droite. [À VÉRIFIER sur le téléphone]
+ */
+function quartSelonGravite(g: { x: number; y: number } | null): QuartDeTour {
+  if (!g) return 0;
+  const angleEcran = screen.orientation?.angle ?? 0;
+  if (angleEcran !== 0) return 0; // l'écran a tourné avec le téléphone : la visée est déjà droite
+  if (Math.abs(g.x) < 5 || Math.abs(g.x) < Math.abs(g.y) * 1.3) return 0;
+  return g.x > 0 ? -1 : 1;
+}
 
 /** Lampe, flash et grand angle : le dernier choix est repris à l'ouverture (préférence de l'appareil). */
 interface OptionsCamera {
@@ -111,6 +126,15 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
   /** Lampe et zoom mémorisés : réappliqués une fois par ouverture, dès que la caméra les annonce. */
   const reapplique = useRef({ torche: false, zoom: false });
   const [sombre, setSombre] = useState(false);
+  const gravite = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const mouvement = (e: DeviceMotionEvent) => {
+      const a = e.accelerationIncludingGravity;
+      if (a?.x != null && a.y != null) gravite.current = { x: a.x, y: a.y };
+    };
+    window.addEventListener('devicemotion', mouvement);
+    return () => window.removeEventListener('devicemotion', mouvement);
+  }, []);
   const [mosaique, setMosaique] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   useRetour(mosaique, () => setMosaique(false), 3);
@@ -298,7 +322,7 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
   }
 
   /** Fige la photo qui vient d'être prise et vérifie qu'elle n'est pas floue. */
-  async function montrerRevue(blob: Blob, prisLe: Date) {
+  async function montrerRevue(blob: Blob, prisLe: Date, quart: QuartDeTour) {
     const numero = ++numeroRevue.current;
     let analyse: AnalysePhoto | null = null;
     try {
@@ -318,7 +342,7 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
     } catch {
       // Image illisible ici : enregistrée sans contrôle.
     }
-    const photo = surCapture(blob, 'appli', prisLe, analyse?.nettete);
+    const photo = surCapture(blob, 'appli', prisLe, analyse?.nettete, quart);
     suivre(photo);
     if (numero !== numeroRevue.current) return;
     setRevue({ numero, analyse, photo });
@@ -349,6 +373,8 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
   function declencher() {
     if (!appareil.current || !video.current) return;
     const prisLe = new Date();
+    // Orientation lue à l'appui, pas à la fin de la prise (le téléphone peut déjà bouger).
+    const quart = quartSelonGravite(gravite.current);
     setEclair(true);
     window.setTimeout(() => setEclair(false), 120);
     navigator.vibrate?.(30);
@@ -357,7 +383,7 @@ export function CameraTerrain({ espace, auteur, titre, enAttente, surCapture, su
       try {
         if (!appareil.current || !video.current) return;
         const photo = await prendrePhoto(appareil.current, video.current, flash);
-        await montrerRevue(photo, prisLe);
+        await montrerRevue(photo, prisLe, quart);
         setPrises((n) => n + 1);
       } catch (e) {
         setErreur(texteErreurCamera(e));

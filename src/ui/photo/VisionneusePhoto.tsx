@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { elementsSvg, resumeAnnotations } from '../../domaine/annotations';
+import { elementsSvg, resumeAnnotations, tournerAnnotations } from '../../domaine/annotations';
+import { fabriquerCopieAnnotee } from '../../photo/annotation';
+import { tournerPhoto } from '../../photo/compression';
 import type { Photo } from '../../domaine/types';
 import type { EspaceProjet } from '../../projet/EspaceProjet';
 import { dureeLisible } from '../../photo/enregistrement';
@@ -51,6 +53,7 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
   const [annoter, setAnnoter] = useState(!!annoterDesLOuverture);
   /** Comparaison avant / après avec une photo plus ancienne du même repère (lot 6). */
   const [comparer, setComparer] = useState(false);
+  const [tourne, setTourne] = useState(false);
   /**
    * Gestes sur la photo (10/12/2026) :
    * - pincer à deux doigts : zoom (jusqu'à ×6), puis un doigt déplace la photo agrandie ;
@@ -231,7 +234,7 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
       if (url) URL.revokeObjectURL(url);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [espace, photo?.id, photo?.fichier]);
+  }, [espace, photo?.id, photo?.fichier, photo?.empreinte]);
 
   useEffect(() => {
     const clavier = (e: KeyboardEvent) => {
@@ -265,6 +268,25 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
     } catch (e) {
       setErreur(texteErreur(e));
     }
+  }
+
+  /**
+   * Tourne la photo d'un quart de tour (10/12/2026) : le fichier rangé est remplacé (lisible tel
+   * quel dans l'Explorateur), ses annotations tournent avec elle.
+   */
+  async function tourner(sens: 1 | -1) {
+    if (!photo) return;
+    const p = photo;
+    setTourne(true);
+    await agir(async () => {
+      const r = await tournerPhoto(await espace.lirePhoto(p), sens);
+      const annotations = p.annotations?.length ? tournerAnnotations(p.annotations, sens) : undefined;
+      const copieAnnotee = annotations ? await fabriquerCopieAnnotee(r.jpeg, annotations) : null;
+      await espace.remplacerImage(p.id, { ...r, annotations, copieAnnotee });
+      setZoom({ s: 1, x: 0, y: 0 });
+      await aRenvoyer(p.id);
+    });
+    setTourne(false);
   }
 
   /** Une photo modifiée après un envoi repart au prochain envoi, avec ses fichiers annexes. */
@@ -402,6 +424,16 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
             <button className="petit" onClick={() => setAnnoter(true)}>
               ✏️ {photo.annotations?.length ? 'Modifier les annotations' : 'Annoter'}
             </button>
+          )}
+          {!video && (
+            <>
+              <button className="petit" disabled={tourne} onClick={() => void tourner(-1)} aria-label="Tourner à gauche" title="Tourner d'un quart de tour à gauche">
+                ↺
+              </button>
+              <button className="petit" disabled={tourne} onClick={() => void tourner(1)} aria-label="Tourner à droite" title="Tourner d'un quart de tour à droite">
+                ↻
+              </button>
+            </>
           )}
           {!video && avantComparaison && (
             <button className="petit" onClick={() => setComparer(true)}>

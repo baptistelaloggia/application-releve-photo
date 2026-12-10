@@ -106,6 +106,17 @@ describe('fusion de deux exemplaires d’un projet', () => {
     expect(controlerDonnees(paquet, estCodeNiveauAutorise)).toHaveLength(1);
   });
 
+  it('reprend une photo tournée sur l’autre appareil (nouvelle empreinte et dimensions)', () => {
+    const cible = serveur();
+    const paquet = serveur();
+    const avant = paquet.photos[0];
+    paquet.photos[0] = { ...avant, empreinte: 'f'.repeat(64), largeur: avant.hauteur, hauteur: avant.largeur, taille: 123, modifieLe: t(9) };
+    const r = fusionner(cible, paquet);
+    expect(r.photosModifiees).toHaveLength(1);
+    expect(r.photosModifiees[0]).toMatchObject({ empreinte: 'f'.repeat(64), largeur: avant.hauteur, hauteur: avant.largeur, taille: 123 });
+    expect(r.photosNouvelles).toEqual([]);
+  });
+
   it('reprend les annotations et la note vocale plus récentes', () => {
     const cible = serveur();
     const paquet = serveur();

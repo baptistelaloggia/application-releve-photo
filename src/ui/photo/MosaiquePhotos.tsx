@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Photo } from '../../domaine/types';
 import type { EspaceProjet } from '../../projet/EspaceProjet';
 import { SEUIL_FLOU } from '../../photo/nettete';
@@ -23,6 +23,19 @@ interface Groupe {
   photos: Photo[];
 }
 
+/** Taille des vignettes (côté minimal, en pixels), réglable et gardée sur l'appareil (10/12/2026). */
+const TAILLE_MIN = 72;
+const TAILLE_MAX = 320;
+const CLE_TAILLE = 'releve.mosaique.taille';
+function lireTaille(): number {
+  try {
+    const t = Number(localStorage.getItem(CLE_TAILLE));
+    return t >= TAILLE_MIN && t <= TAILLE_MAX ? t : 88;
+  } catch {
+    return 88;
+  }
+}
+
 /** Photo jugée floue à la prise de vue (contrôle de netteté du 09/12/2026). */
 export const estFloue = (p: Photo) => p.nettete !== undefined && p.nettete < SEUIL_FLOU;
 
@@ -37,6 +50,31 @@ export function MosaiquePhotos({ espace, auteur, niveauInitial = null, recentes 
   const [ouverte, setOuverte] = useState<{ photos: Photo[]; index: number } | null>(null);
   const [version, setVersion] = useState(0);
   useRetour(!!ouverte, () => setOuverte(null), 3);
+  // Zoom des vignettes seules (les menus gardent leur taille) : boutons − / +, Ctrl + molette.
+  const [taille, setTaille] = useState(lireTaille);
+  const zone = useRef<HTMLDivElement>(null);
+  const changerTaille = (t: number) => {
+    const v = Math.round(Math.min(TAILLE_MAX, Math.max(TAILLE_MIN, t)));
+    setTaille(v);
+    try {
+      localStorage.setItem(CLE_TAILLE, String(v));
+    } catch {
+      // Stockage indisponible : le réglage vaut pour cette ouverture.
+    }
+  };
+  const tailleCourante = useRef(taille);
+  tailleCourante.current = taille;
+  useEffect(() => {
+    const el = zone.current;
+    if (!el) return;
+    const molette = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault(); // pas de zoom de toute la page
+      changerTaille(tailleCourante.current * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+    };
+    el.addEventListener('wheel', molette, { passive: false });
+    return () => el.removeEventListener('wheel', molette);
+  }, [ouverte]);
 
   // Plein écran (barre d'état et boutons du téléphone masqués), quand le navigateur le permet.
   useEffect(() => {
@@ -100,7 +138,7 @@ export function MosaiquePhotos({ espace, auteur, niveauInitial = null, recentes 
   }
 
   return (
-    <div className="mosaique" role="dialog" aria-label="Mosaïque des photos">
+    <div className="mosaique" role="dialog" aria-label="Mosaïque des photos" ref={zone} style={{ '--case': `${taille}px` } as React.CSSProperties}>
       <div className="mosaique-filtres" role="group" aria-label="Photos affichées">
         <button className="mosaique-fermer" onClick={surFermer} aria-label="Fermer la mosaïque">
           ✕
@@ -110,6 +148,14 @@ export function MosaiquePhotos({ espace, auteur, niveauInitial = null, recentes 
             {g.titre === 'Panier à classer' ? 'Panier' : g.titre}
           </button>
         ))}
+        <span className="mosaique-zoom" role="group" aria-label="Taille des vignettes">
+          <button onClick={() => changerTaille(taille / 1.25)} disabled={taille <= TAILLE_MIN} aria-label="Vignettes plus petites" title="Vignettes plus petites (Ctrl + molette)">
+            −
+          </button>
+          <button onClick={() => changerTaille(taille * 1.25)} disabled={taille >= TAILLE_MAX} aria-label="Vignettes plus grandes" title="Vignettes plus grandes (Ctrl + molette)">
+            +
+          </button>
+        </span>
         {(nbFloues > 0 || floues) && (
           <button className={`floues${floues ? ' actif' : ''}`} aria-pressed={floues} onClick={() => setFloues(!floues)}>
             ⚠ Floues ({nbFloues})

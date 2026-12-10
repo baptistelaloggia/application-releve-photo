@@ -487,6 +487,15 @@ Constat d'une visite en sous-sol : visée lente et figée à l'ouverture, page b
 - **Affichage du plan** (`MoteurVue.rendreFond`) : un **aperçu** de la page (1 600 px de côté) s'affiche d'abord, puis le rendu net le remplace. L'aperçu est gardé sur l'appareil (IndexedDB, clé = empreinte du plan, 40 plans au plus) : à la réouverture d'un niveau, le plan apparaît aussitôt. À la première ouverture, l'aperçu en petit se calcule plus vite que le rendu net, et pdf.js garde la page analysée pour le second rendu [À VÉRIFIER : gain réel sur téléphone].
 - **Test** : la fausse caméra de `camera-mosaique.mjs` continuait de dessiner après la fermeture de la visée, ce qui saturait le navigateur (une seconde par accès aux fichiers) ; elle s'arrête désormais avec la piste. Le test couvre aussi la mosaïque depuis la visée et la reprise du ×0,5.
 
+## A.6 quindecies Rotation des photos, zoom de la mosaïque, liste des niveaux (10/12/2026)
+
+- **Rotation automatique** : téléphone tenu en paysage alors que l'écran reste en portrait (rotation de l'écran verrouillée), la photo sortait couchée. À l'appui sur le déclencheur, l'appli lit le sens de la gravité (`devicemotion`) ; si le téléphone est en paysage et l'écran en portrait (`screen.orientation.angle` = 0), la photo est tournée d'un quart de tour à la compression (`compresserPhoto(original, quart)`), EXIF conservé. Si l'écran a tourné avec le téléphone, rien n'est fait. Convention d'Android : x ≈ +9,8 quand le haut du téléphone est à gauche → quart antihoraire [À VÉRIFIER sur le téléphone : sens de rotation].
+- **Rotation à la main** : boutons ↺ / ↻ dans les détails de la visionneuse (`tournerPhoto`). Le fichier rangé est **remplacé** par la photo tournée (réencodée en qualité 0,9, EXIF conservé, orientation « normale »), pour rester droit dans l'Explorateur ; miniature, dimensions et empreinte sont mises à jour (`EspaceProjet.remplacerImage`). Les annotations tournent avec la photo (`tournerAnnotations`) et la copie annotée est refaite.
+- **Synchronisation** : une photo de même identifiant mais d'empreinte différente et plus récente est une photo tournée sur l'autre appareil ; son fichier et sa miniature sont remplacés à l'import du paquet, après contrôle de l'empreinte (`fusion.ts`, `importPaquet.ts`). La photo tournée repart au prochain envoi.
+- **Mosaïque** : boutons − / + et Ctrl + molette pour agrandir ou réduire les vignettes seules (72 à 320 px), sans zoomer les menus ; la taille est gardée sur l'appareil.
+- **Écran du plan** : le nom du fichier PDF et l'indice ne s'affichent plus à côté du niveau ; la liste des niveaux indique le nombre de photos de chacun, « R+1 · Étage 1 (24) ».
+- **Validation** : `camera-mosaique.mjs` (photo en paysage tournée d'office, rotation à la main, zoom gardé, nombre de photos du niveau) ; tests unitaires de `tournerAnnotations` et de la fusion d'une photo tournée.
+
 ## A.7 Fonctions prévues
 
 **Terrain (priorité absolue : 2 appuis maximum par photo)**

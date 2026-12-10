@@ -104,6 +104,8 @@ Lot 0 Cadrage → 1 Socle → 2 Plans et locaux → 3 Terrain → 4 Synchro zip 
   correcteur des sigles du métier (« cé té a » → CTA) : `src/domaine/dictee.ts` (catalogue `src/domaine/tags.ts`).
   Visée : outils en bas à droite, dernier mode (lampe, flash, ×0,5) mémorisé, miniature → mosaïque des dernières photos.
   Plan : aperçu gardé sur l'appareil (`lireApercuPlan`), affiché avant le rendu net.
+  Rotation des photos (CONCEPTION §A.6 quindecies) : automatique en paysage (`devicemotion`), ↺ / ↻ dans la
+  visionneuse (`tournerPhoto`, `remplacerImage`, `tournerAnnotations`) ; mosaïque zoomable (− / +, Ctrl + molette).
   Détection des locaux : zones exclues (cartouche, légende) et style de référence des étiquettes (police, taille, casse).
   Détection d'après un exemple : encadré tracé sur le plan (`src/ui/plan/CadreSelection.tsx`, `styleDansCadre`) ;
   suppression multiple et annulation des locaux (`supprimerLocaux`, `restaurerLocaux`).
