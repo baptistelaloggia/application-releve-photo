@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useRetour } from './retour';
 import { MosaiquePhotos } from './photo/MosaiquePhotos';
+import { CopieGalerie } from './photo/CopieGalerie';
 import { normaliserCodeNiveau } from '../domaine/niveaux';
 import type { EspaceProjet } from '../projet/EspaceProjet';
 import type { ProjetConnu } from '../stockage/registre';
@@ -11,7 +12,7 @@ import { ImportPlans } from './ImportPlans';
 import { DetectionGlobale } from './DetectionGlobale';
 import { Echanges } from './Echanges';
 import { TransitProjet } from './TransitProjet';
-import { choixDeDossierDisponible } from '../stockage/acces';
+import { choixDeDossierDisponible, estTelephone } from '../stockage/acces';
 import { preparerMiniature } from '../photo/compression';
 
 interface Props {
@@ -43,6 +44,8 @@ export function EcranProjet({ espace, connu, auteur, paquetInitial, surFermer }:
   useRetour(!!planOuvert, () => setPlanOuvert(null), 1);
   /** Mosaïque plein écran de toutes les photos du projet (09/12/2026). */
   const [mosaique, setMosaique] = useState(false);
+  // Copie des photos d'une visite dans la galerie : téléphone seulement (§A.6 sexdecies).
+  const [copie, setCopie] = useState(false);
   useRetour(mosaique, () => setMosaique(false), 1);
   // Noms à mettre à jour : photos rangées sous l'ancien nommage (avec numéro de local), ou locaux
   // de même nom sur un plan (18/11/2026).
@@ -143,6 +146,12 @@ export function EcranProjet({ espace, connu, auteur, paquetInitial, surFermer }:
             ▦ Toutes les photos du projet ({espace.photos.length})
           </button>
         )}
+        {espace.photos.length > 0 && estTelephone() && !copie && (
+          <button className="bouton-mosaique" onClick={() => setCopie(true)}>
+            📲 Copier les photos dans la galerie
+          </button>
+        )}
+        {copie && <CopieGalerie espace={espace} surFermer={() => setCopie(false)} />}
         <Journal lignes={journal} />
       </section>
 

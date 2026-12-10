@@ -142,6 +142,26 @@ try {
   await capture('5-annuler');
   await page.locator('.bandeau-annuler').getByRole('button', { name: 'Annuler' }).click();
   await page.waitForFunction(() => document.querySelector('.photo-position')?.textContent === '2/2');
+  // Touche Suppr (PC) : confirmation validée par Entrée (ici acceptée), puis « Annuler » possible.
+  let question = '';
+  page.once('dialog', (d) => (question = d.message())); // acceptée par le gestionnaire général du test
+  await page.keyboard.press('Delete');
+  await page.locator('.bandeau-annuler').waitFor();
+  assert.equal(question, 'Supprimer cette photo ?');
+  await page.waitForFunction(() => document.querySelector('.photo-position')?.textContent === '1/1');
+  await page.locator('.bandeau-annuler').getByRole('button', { name: 'Annuler' }).click();
+  await page.waitForFunction(() => document.querySelector('.photo-position')?.textContent === '2/2');
+  // Écran large en paysage : les détails passent dans un bandeau à gauche de la photo.
+  const tailleTel = page.viewportSize();
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await glisser(-150);
+  await voile.locator('.photo-infos').waitFor();
+  const infos = await voile.locator('.photo-infos').boundingBox();
+  const image = await voile.locator('.photo-image').boundingBox();
+  assert.ok(infos.x < image.x && Math.abs(infos.height - 800) < 2 && Math.abs(image.height - 800) < 2, 'détails à gauche, photo sur toute la hauteur');
+  await voile.locator('.photo-infos .poignee').evaluate((e) => e.click());
+  await voile.locator('.photo-infos').waitFor({ state: 'detached' });
+  await page.setViewportSize(tailleTel);
   // De nouveau, sans annuler : la suppression devient définitive au bout de 6 s.
   await glisser(200);
   await page.locator('.bandeau-annuler').waitFor();

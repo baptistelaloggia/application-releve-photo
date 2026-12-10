@@ -19,12 +19,8 @@ const url = `http://localhost:${serveur.address().port}/`;
 const navigateur = await chromium.launch();
 const contexte = await navigateur.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, permissions: ['camera'] });
 await contexte.addInitScript(() => {
-  // Faux menu de partage d'Android : garde les noms des fichiers partagés.
-  window.__partages = [];
-  navigator.canShare = (d) => Array.isArray(d?.files);
-  navigator.share = async (d) => {
-    window.__partages.push(d.files.map((f) => `${f.name}|${f.type}|${f.size}`));
-  };
+  // Téléphone simulé : la copie dans la galerie n'est proposée que sur téléphone.
+  Object.defineProperty(navigator, 'userAgentData', { value: { mobile: true }, configurable: true });
   delete window.showDirectoryPicker;
   delete Window.prototype.showDirectoryPicker;
   // Caméra simulée : une scène de local technique, nette ou floue (window.__flou), claire ou
@@ -279,19 +275,6 @@ try {
   await page.goBack();
   await mosaique.waitFor({ state: 'detached' });
 
-  // Copie des photos de la visite dans le téléphone, par le menu de partage (§A.6 sexdecies).
-  await page.getByRole('button', { name: 'Copier les photos dans le téléphone' }).click();
-  const copie = page.getByRole('dialog', { name: 'Copier les photos dans le téléphone' });
-  await copie.getByRole('button', { name: 'Préparer' }).click();
-  await copie.getByRole('button', { name: 'Partager les 4 fichiers' }).click();
-  await copie.getByRole('button', { name: '✓ Partager les 4 fichiers' }).waitFor();
-  const partages = await page.evaluate(() => window.__partages);
-  assert.equal(partages.length, 1);
-  assert.equal(partages[0].length, 4);
-  for (const f of partages[0]) assert.match(f, /^[^/]+_P\d{3}_\d{4}-\d{2}-\d{2}_\d{2}\.jpg\|image\/jpeg\|[1-9]\d+$/, f);
-  await page.goBack();
-  await copie.waitFor({ state: 'detached' });
-
   // Mosaïque de tout le projet, depuis l'écran du projet (le Retour ferme d'abord la fiche du local).
   const titre = page.getByRole('heading', { name: 'Sous-sol fictif' });
   for (let i = 0; i < 3 && !(await titre.isVisible()); i++) {
@@ -303,6 +286,21 @@ try {
   assert.equal(await mosaique.locator('.mosaique-case').count(), 4);
   await page.goBack();
   await page.getByRole('heading', { name: 'Sous-sol fictif' }).waitFor();
+
+  // Copie des photos de la visite dans la galerie du téléphone : un téléchargement par photo (§A.6 sexdecies).
+  const telecharges = [];
+  page.on('download', (d) => telecharges.push(d.suggestedFilename()));
+  await page.getByRole('button', { name: '📲 Copier les photos dans la galerie' }).click();
+  const copie = page.getByRole('dialog', { name: 'Copier les photos dans la galerie' });
+  await copie.getByRole('button', { name: /^Copier 4 fichiers/ }).click();
+  await copie.getByText('4 fichiers enregistrés').waitFor({ timeout: 15000 });
+  for (let i = 0; i < 20 && telecharges.length < 4; i++) await page.waitForTimeout(200);
+  assert.equal(telecharges.length, 4, `téléchargements : ${telecharges.join(', ')}`);
+  for (const f of telecharges) assert.match(f, /_P\d{3}_\d{4}-\d{2}-\d{2}_\d{2}\.jpg$/, f);
+  // Les photos déjà copiées sont mémorisées : plus rien de nouveau à copier.
+  await copie.getByText('4 déjà copiées, 0 nouvelle').waitFor();
+  await page.goBack();
+  await copie.waitFor({ state: 'detached' });
 
   assert.deepEqual(erreurs, []);
   console.log('OK : appareil photo et mosaïque');
