@@ -496,24 +496,25 @@ Constat d'une visite en sous-sol : visée lente et figée à l'ouverture, page b
 - **Écran du plan** : le nom du fichier PDF et l'indice ne s'affichent plus à côté du niveau ; la liste des niveaux indique le nombre de photos de chacun, « R+1 · Étage 1 (24) ».
 - **Validation** : `camera-mosaique.mjs` (photo en paysage tournée d'office, rotation à la main, zoom gardé, nombre de photos du niveau) ; tests unitaires de `tournerAnnotations` et de la fusion d'une photo tournée.
 
-## A.6 sexdecies Copie des photos dans le téléphone (10/12/2026)
+## A.6 sexdecies Copie des photos dans la galerie du téléphone (10/12/2026)
 
-**Besoin :** les photos prises par l'appli n'apparaissent pas dans la galerie du téléphone, ni donc dans Google Photos.
+**Besoin :** les photos prises par l'appli n'apparaissent pas dans la galerie du téléphone.
 Une PWA ne peut pas écrire dans la galerie : seules les applis du Play Store le peuvent.
 
-**Solution retenue (option 1) :** bouton **📲 Copier** sur l'écran du plan, à côté de ▦.
-- On choisit la date de la visite (la plus récente par défaut), puis « Préparer », puis « Partager ».
-- Le menu de partage d'Android s'ouvre avec les photos et vidéos du jour, sous leur nom rangé (`XXX_R+1.TGBT_P001_…jpg`).
-  L'utilisateur choisit l'appli de destination : « Fichiers » (copie dans le téléphone) ou Google Photos.
-- Lots de 20 fichiers par partage [À VÉRIFIER : limite réelle selon les téléphones] ; chaque lot a son bouton, car
-  le navigateur n'autorise un partage que juste après un appui.
-- Le bouton n'apparaît que si le navigateur sait partager des fichiers (Chrome Android ; Edge sous Windows selon la version).
+**Solution retenue (révisée le 10/12/2026) :** bouton **« 📲 Copier les photos dans la galerie »** sur l'écran du projet
+(sous « ▦ Toutes les photos du projet »), **sur téléphone seulement**.
+- On choisit la date de la visite (la plus récente par défaut), puis « Copier n fichiers ».
+- Chaque photo (et vidéo) est enregistrée comme un **téléchargement**, sous son nom rangé (`XXX_R+1.TGBT_P001_…jpg`),
+  dans le dossier « Download » du téléphone. La galerie l'affiche avec les autres photos, à sa date de prise de vue
+  (EXIF conservé) [À VÉRIFIER selon l'appli de galerie du téléphone].
+- Au premier essai, Chrome demande d'autoriser le téléchargement de plusieurs fichiers.
+- Les photos déjà copiées sont mémorisées sur l'appareil : la copie suivante ne prend que les nouvelles (case pour tout recopier).
 - **Action toujours volontaire, jamais automatique.** Le fichier rangé dans le projet n'est pas modifié.
+- **Abandonné :** le menu de partage (Web Share), refusé par Chrome au-delà de quelques fichiers (« Permission denied »)
+  et qui menait vers Google Photos.
 
-⚠️ **Écart à §A.4 (pas de service cloud tiers), signalé et accepté par l'utilisateur le 10/12/2026 :** si la
-destination choisie est Google Photos (ou un autre service en ligne), les photos du client sont copiées sur un compte
-extérieur à l'entreprise, souvent personnel. L'appli l'indique dans le panneau. **À faire valider par la DSI** avant un
-usage généralisé ; une copie dans « Fichiers » sans sauvegarde en ligne reste sur le téléphone.
+**Confidentialité :** la copie reste sur le téléphone. Si la sauvegarde Google Photos du dossier « Download » est activée
+sur le téléphone, les photos partiraient sur un compte Google : à éviter pour les photos des clients (§A.4).
 
 ## A.7 Fonctions prévues
 

@@ -241,6 +241,11 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
       if (annoter || (e.target as HTMLElement).closest?.('textarea, input')) return;
       if (e.key === 'ArrowLeft') aller(index - 1);
       else if (e.key === 'ArrowRight') aller(index + 1);
+      // Suppr (PC) : confirmation validable par Entrée, puis « Annuler » possible quelques secondes.
+      else if (e.key === 'Delete' && photo) {
+        e.preventDefault();
+        if (window.confirm(`Supprimer ${video ? 'cette vidéo' : 'cette photo'} ?`)) supprimerCourante();
+      }
       // Échap : géré comme le bouton Retour (ui/retour.ts).
     };
     window.addEventListener('keydown', clavier);
@@ -328,7 +333,7 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
   const annotations = !video && !original ? (photo.annotations ?? []) : [];
 
   return (
-    <div className={`voile-photo epure${details && (epure || window.innerWidth < 900) ? ' details' : ''}`} role="dialog" aria-label={video ? 'Vidéo' : 'Photo'}>
+    <div className={`voile-photo epure${details ? ' details' : ''}`} role="dialog" aria-label={video ? 'Vidéo' : 'Photo'}>
       <div
         ref={zoneImage}
         className="photo-image"
