@@ -533,3 +533,4 @@ html, body { overscroll-behavior: none; }
   .voile-photo.epure.details .photo-infos .poignee { display: none; }
   .voile-photo.epure.details .photo-image { height: 100%; }
 }
+.bloc-alerte { display: block; margin-top: 6px; color: var(--erreur); }

@@ -26,9 +26,12 @@ async function memoriser(espace: EspaceProjet, handle: FileSystemDirectoryHandle
 }
 
 /** Ouvre le projet contenu dans un dossier, et le mémorise dans la liste des projets récents. */
-export async function ouvrirProjet(handle: FileSystemDirectoryHandle, type: TypeEmplacement) {
+export async function ouvrirProjet(handle: FileSystemDirectoryHandle, type: TypeEmplacement, surFichierLu?: () => void) {
   const debut = performance.now();
-  const espace = await EspaceProjet.ouvrir(new StockageDossier(handle, libelle(type, handle.name)));
+  const stockage = new StockageDossier(handle, libelle(type, handle.name));
+  stockage.surFichierLu = surFichierLu;
+  const espace = await EspaceProjet.ouvrir(stockage);
+  stockage.surFichierLu = undefined;
   const connu = await memoriser(espace, handle, type);
   espace.dureeOuverture = (performance.now() - debut) / 1000;
   return { espace, connu };

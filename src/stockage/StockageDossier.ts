@@ -11,6 +11,8 @@ const LECTURES_SIMULTANEES = 16;
  * Les deux offrent exactement la même interface, d'où une seule implémentation.
  */
 export class StockageDossier implements Stockage {
+  /** Appelé à chaque fichier lu par lireDossier (avancement de l'ouverture d'un projet, 21/12/2026). */
+  surFichierLu?: () => void;
   constructor(
     private readonly racine: FileSystemDirectoryHandle,
     readonly libelle: string,
@@ -80,7 +82,11 @@ export class StockageDossier implements Stockage {
     }
     const fichiers: FileSystemFileHandle[] = [];
     for await (const h of d.values()) if (h.kind === 'file') fichiers.push(h as FileSystemFileHandle);
-    return enParallele(fichiers, LECTURES_SIMULTANEES, async (h) => ({ nom: h.name, contenu: await h.getFile() }));
+    return enParallele(fichiers, LECTURES_SIMULTANEES, async (h) => {
+      const contenu = await h.getFile();
+      this.surFichierLu?.();
+      return { nom: h.name, contenu };
+    });
   }
 
   async creerDossier(cheminDossier: string) {

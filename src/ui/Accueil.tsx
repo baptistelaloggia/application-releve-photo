@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ErreurPasUnProjet, type EspaceProjet } from '../projet/EspaceProjet';
 import { creerProjetDepuisPaquet, ouvrirProjet } from '../projet/ouverture';
 import { lireEnTete } from '../projet/paquet';
@@ -6,7 +6,7 @@ import { lireConfigTransit } from '../transit/config';
 import { listerProjetsTransit, telechargerCopie, type VersionCopie } from '../transit/protocole';
 import { TransitGraph } from '../transit/TransitGraph';
 import { avecDelai, choisirDossier, choixDeDossierDisponible, dossierAppareil, dossierProjetAppareil, verifierPermission } from '../stockage/acces';
-import { listerProjetsConnus, oublierProjet, type ProjetConnu } from '../stockage/registre';
+import { listerProjetsConnus, oublierProjet, type ProjetConnu, type TypeEmplacement } from '../stockage/registre';
 import { dateLisible, Message, texteErreur } from './commun';
 import { StockageAppareil } from './StockageAppareil';
 
@@ -30,6 +30,41 @@ export function Accueil({ surNouveau, surDiagnostic, surReglagesTransit, surOuve
   const surPC = choixDeDossierDisponible();
 
   const actualiser = () => void listerProjetsConnus().then(setRecents);
+  // Ouverture suivie (21/12/2026) : nombre de fichiers lus, alerte si le dossier ne répond plus, abandon possible.
+  const [suivi, setSuivi] = useState<{ fichiers: number; secondes: number; muet: number } | null>(null);
+  const abandon = useRef<(() => void) | null>(null);
+
+  async function ouvrirSuivi(handle: FileSystemDirectoryHandle, type: TypeEmplacement, nom: string) {
+    setEtape(`Ouverture du projet « ${nom} »…`);
+    let fichiers = 0;
+    let dernier = Date.now();
+    const debut = Date.now();
+    setSuivi({ fichiers: 0, secondes: 0, muet: 0 });
+    const minuterie = window.setInterval(
+      () => setSuivi({ fichiers, secondes: Math.round((Date.now() - debut) / 1000), muet: Math.round((Date.now() - dernier) / 1000) }),
+      500,
+    );
+    const abandonnee = new Promise<never>((_, ko) => {
+      abandon.current = () => ko(new Error(`Ouverture du projet « ${nom} » abandonnée.`));
+    });
+    try {
+      return await Promise.race([
+        avecDelai(
+          ouvrirProjet(handle, type, () => {
+            fichiers++;
+            dernier = Date.now();
+          }),
+          180,
+          'Ouverture du projet',
+        ),
+        abandonnee,
+      ]);
+    } finally {
+      window.clearInterval(minuterie);
+      abandon.current = null;
+      setSuivi(null);
+    }
+  }
   useEffect(actualiser, []);
 
   async function executer(action: () => Promise<void>) {
@@ -56,8 +91,7 @@ export function Accueil({ surNouveau, surDiagnostic, surReglagesTransit, surOuve
       );
       const handle = await choisirDossier('projet', setEtape);
       if (!handle) return;
-      setEtape(`Ouverture du projet « ${handle.name} »…`);
-      const { espace, connu } = await avecDelai(ouvrirProjet(handle, 'dossier'), 90, 'Ouverture du projet');
+      const { espace, connu } = await ouvrirSuivi(handle, 'dossier', handle.name);
       surOuvert(espace, connu);
     });
 
@@ -73,8 +107,7 @@ export function Accueil({ surNouveau, surDiagnostic, surReglagesTransit, surOuve
       if (connu) {
         const handle = connu.handle ?? (await dossierProjetAppareil(connu.dossier));
         if (!(await verifierPermission(handle, true))) throw new Error("L'autorisation d'accès au dossier a été refusée.");
-        setEtape(`Ouverture du projet « ${connu.nom} »…`);
-        const { espace, connu: c } = await avecDelai(ouvrirProjet(handle, connu.type), 90, 'Ouverture du projet');
+        const { espace, connu: c } = await ouvrirSuivi(handle, connu.type, connu.nom);
         surOuvert(espace, c, fichier);
         return;
       }
@@ -98,8 +131,7 @@ export function Accueil({ surNouveau, surDiagnostic, surReglagesTransit, surOuve
       if (!(await verifierPermission(handle, true))) {
         throw new Error("L'autorisation d'accès au dossier a été refusée.");
       }
-      setEtape(`Ouverture du projet « ${p.nom} »…`);
-      const { espace, connu } = await avecDelai(ouvrirProjet(handle, p.type), 90, 'Ouverture du projet');
+      const { espace, connu } = await ouvrirSuivi(handle, p.type, p.nom);
       surOuvert(espace, connu);
     });
 
@@ -111,7 +143,26 @@ export function Accueil({ surNouveau, surDiagnostic, surReglagesTransit, surOuve
           téléphone », plus bas). Ils sont envoyés au serveur partagé par paquet .zip ou par le transit SharePoint.
         </Message>
       )}
-      {etape && <Message type="info">{etape}</Message>}
+      {etape && (
+        <Message type="info">
+          {etape}
+          {suivi && (
+            <>
+              {' '}
+              {suivi.fichiers} fichier{suivi.fichiers > 1 ? 's' : ''} lu{suivi.fichiers > 1 ? 's' : ''} · {suivi.secondes} s{' '}
+              <button className="petit" onClick={() => abandon.current?.()}>
+                Abandonner
+              </button>
+              {suivi.muet >= 15 && (
+                <span className="bloc-alerte" role="alert">
+                  Le dossier ne répond plus depuis {suivi.muet} s. Vérifiez que le serveur est joignable (connexion au réseau de
+                  l'entreprise ou VPN, lecteur réseau ouvert dans l'Explorateur), puis réessayez.
+                </span>
+              )}
+            </>
+          )}
+        </Message>
+      )}
       {erreur && <Message type="erreur">{erreur}</Message>}
 
       <section className="actions-accueil">
