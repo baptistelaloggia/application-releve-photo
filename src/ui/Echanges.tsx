@@ -1,3 +1,4 @@
+import { IndiceDepot, ZoneDepot } from './ZoneDepot';
 import { useEffect, useState } from 'react';
 import type { EspaceProjet } from '../projet/EspaceProjet';
 import { exporterPaquet, telechargerPaquet } from '../projet/paquet';
@@ -100,6 +101,7 @@ export function Echanges({ espace, auteur, surPC, paquetInitial, surPaquetLu, su
   }
 
   const choisirFichier = (
+    <>
     <label className="bouton-fichier">
       {surPC ? 'Importer un paquet du téléphone…' : 'Importer un paquet du PC…'}
       <input
@@ -112,9 +114,12 @@ export function Echanges({ espace, auteur, surPC, paquetInitial, surPaquetLu, su
         }}
       />
     </label>
+    <IndiceDepot texte="ou glissez-déposez le paquet .zip ici" />
+    </>
   );
 
   return (
+    <ZoneDepot accept=".zip,application/zip" texte="Déposez le paquet .zip ici" desactive={!!imp} surFichiers={([f]) => void preparerImport(f)}>
     <section className="carte">
       <h2>Échanges avec {surPC ? 'le téléphone' : 'le serveur'} (paquet .zip)</h2>
       {surPC ? (
@@ -174,6 +179,7 @@ export function Echanges({ espace, auteur, surPC, paquetInitial, surPaquetLu, su
       )}
       {erreur && <Message type="erreur">{erreur}</Message>}
     </section>
+    </ZoneDepot>
   );
 }
 

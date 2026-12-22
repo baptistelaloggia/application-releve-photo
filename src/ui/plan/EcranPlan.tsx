@@ -8,6 +8,8 @@ import { extensionVideo, miniatureVideo } from '../../photo/enregistrement';
 import { CameraTerrain } from '../photo/CameraTerrain';
 import { VisionneusePhoto } from '../photo/VisionneusePhoto';
 import { MosaiquePhotos } from '../photo/MosaiquePhotos';
+import { IndiceDepot, ZoneDepot } from '../ZoneDepot';
+
 import { ComparaisonPhotos } from '../photo/ComparaisonPhotos';
 import { FicheRepere, PanneauPanier, PanneauTerrain, PhotosDuLocal } from './PanneauxTerrain';
 import type { EspaceProjet, ResultatLocal, SaisieLocal } from '../../projet/EspaceProjet';
@@ -18,6 +20,9 @@ import { ecrireReglage, lireReglage } from '../../stockage/registre';
 import { BarreRecherche } from '../BarreRecherche';
 import { Message, texteErreur } from '../commun';
 import { VisionneusePlan, type CommandesVisionneuse, type Marqueur } from './VisionneusePlan';
+
+/** Fichiers acceptés pour les photos et vidéos importées. */
+const ACCEPTE_MEDIAS = 'image/*,video/*,.jpg,.jpeg,.png,.heic,.mp4,.mov,.webm';
 
 interface Props {
   espace: EspaceProjet;
@@ -237,6 +242,23 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
 
   // Étiquettes sur le plan : le nom du local (le choix « numéro » est retiré le 18/11/2026).
   const texteEtiquette = (l: { nom: string }) => court(l.nom, 22);
+
+  /** Photos et vidéos importées (bouton ou glisser-déposer) : dans le panier, ou sur un repère. */
+  function importerFichiers(fichiers: File[], repereId: string | null) {
+    for (const f of fichiers) {
+      const prisLe = new Date(f.lastModified || Date.now());
+      if (f.type.startsWith('video/') || extensionVideo(f)) void enregistrerVideo(f, 'import', prisLe, repereId, f.name);
+      else void enregistrerPhoto(f, 'import', prisLe, repereId, f.name);
+    }
+  }
+  /** Glisser-déposer de photos sur la fiche d'un local (PC, 22/12/2026) : rangées sur le repère du local. */
+  function deposerSurLocal(fichiers: File[], local: Local) {
+    void executer(async () => {
+      const r = await espace.repereEtiquette(local.id, auteur);
+      importerFichiers(fichiers, r.id);
+      setInfo(`${fichiers.length} fichier${fichiers.length > 1 ? 's' : ''} ajouté${fichiers.length > 1 ? 's' : ''} au local ${local.nom}.`);
+    });
+  }
 
   async function executer(action: () => Promise<void>) {
     setErreur(null);
@@ -709,6 +731,17 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
               }
             />
           ) : repereSelectionne && mode.type !== 'brouillon' ? (
+            <ZoneDepot
+              accept={ACCEPTE_MEDIAS}
+              multiple
+              texte={`Déposez les photos sur le repère ${repereSelectionne.numero}`}
+              desactive={occupe}
+              surRefus={setErreur}
+              surFichiers={(f) => {
+                importerFichiers(f, repereSelectionne.id);
+                setInfo(`${f.length} fichier${f.length > 1 ? 's' : ''} ajouté${f.length > 1 ? 's' : ''} au repère ${repereSelectionne.numero}.`);
+              }}
+            >
             <FicheRepere
               key={repereSelectionne.id}
               espace={espace}
@@ -731,6 +764,8 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
               surEffacerDirection={() => executer(async () => void (await espace.modifierRepere(repereSelectionne.id, { visee: null }, auteur)))}
               surComparer={() => setComparaison(repereSelectionne.id)}
             />
+            <IndiceDepot texte="Glissez-déposez des photos ici pour les ajouter à ce repère." />
+            </ZoneDepot>
           ) : mode.type === 'brouillon' ? (
             <FicheLocal
               key="brouillon"
@@ -747,6 +782,14 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
               }
             />
           ) : selectionne ? (
+            <ZoneDepot
+              accept={ACCEPTE_MEDIAS}
+              multiple
+              texte={`Déposez les photos sur le local ${selectionne.nom}`}
+              desactive={occupe}
+              surRefus={setErreur}
+              surFichiers={(f) => deposerSurLocal(f, selectionne)}
+            >
             <FicheLocal
               key={selectionne.id + selectionne.modifieLe}
               titre={`${selectionne.nom} · ${niveau.code}`}
@@ -771,6 +814,8 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
                 void supprimerLocaux([selectionne.id], `Local supprimé : ${selectionne.nom}`);
               }}
             />
+            <IndiceDepot texte="Glissez-déposez des photos ici pour les ajouter à ce local." />
+            </ZoneDepot>
           ) : null}
           {mode.type !== 'detection' && mode.type !== 'brouillon' && !repereSelectionne && !selectionne && (
             <>
@@ -800,17 +845,12 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
                 }}
               />
             ) : onglet === 'panier' ? (
+              <ZoneDepot accept={ACCEPTE_MEDIAS} multiple texte="Déposez les photos dans le panier" desactive={occupe} surRefus={setErreur} surFichiers={(f) => importerFichiers(f, null)}>
               <PanneauPanier
                 espace={espace}
                 occupe={occupe}
                 surPhotoSansRepere={() => ouvrirCamera(null)}
-                surImporter={(fichiers) => {
-                  for (const f of fichiers) {
-                    const prisLe = new Date(f.lastModified || Date.now());
-                    if (f.type.startsWith('video/') || extensionVideo(f)) void enregistrerVideo(f, 'import', prisLe, null, f.name);
-                    else void enregistrerPhoto(f, 'import', prisLe, null, f.name);
-                  }
-                }}
+                surImporter={(fichiers) => importerFichiers(fichiers, null)}
                 surPlacer={(photos) => setMode({ type: 'classement', photoIds: photos.map((p) => p.id) })}
                 surVersLocal={(photos, r) =>
                   void executer(async () => {
@@ -825,6 +865,7 @@ export function EcranPlan({ espace, auteur, planId, localId, surChangerPlan, sur
                 }
                 surOuvrirPhoto={(photos, index) => setPhotoOuverte({ photos, index })}
               />
+              </ZoneDepot>
             ) : (
             <ListeLocaux
               locaux={locaux}

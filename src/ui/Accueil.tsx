@@ -9,6 +9,7 @@ import { avecDelai, choisirDossier, choixDeDossierDisponible, dossierAppareil, d
 import { listerProjetsConnus, oublierProjet, type ProjetConnu, type TypeEmplacement } from '../stockage/registre';
 import { dateLisible, Message, texteErreur } from './commun';
 import { StockageAppareil } from './StockageAppareil';
+import { IndiceDepot, ZoneDepot } from './ZoneDepot';
 
 interface Props {
   surNouveau: () => void;
@@ -124,6 +125,33 @@ export function Accueil({ surNouveau, surDiagnostic, surReglagesTransit, surOuve
       surOuvert(espace, c, fichier);
     });
 
+  // Dossier de projet glissé depuis l'Explorateur (PC, 22/12/2026) : l'autorisation « Modifier les
+  // fichiers » demande un clic, d'où le bouton « Ouvrir ce projet » après le dépôt.
+  const [dossierDepose, setDossierDepose] = useState<FileSystemDirectoryHandle | null>(null);
+  const ouvrirDossierDepose = (handle: FileSystemDirectoryHandle) =>
+    executer(async () => {
+      setDossierDepose(null);
+      setEtape("Autorisation d'accès au dossier : acceptez « Modifier les fichiers ».");
+      if (!(await verifierPermission(handle, true))) throw new Error("L'autorisation d'accès au dossier a été refusée.");
+      const { espace, connu } = await ouvrirSuivi(handle, 'dossier', handle.name);
+      surOuvert(espace, connu);
+    });
+  function depotBrut(e: React.DragEvent<HTMLDivElement>): boolean {
+    if (!surPC) return false;
+    const elements = [...e.dataTransfer.items].filter((i) => i.kind === 'file');
+    type AvecHandle = DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> };
+    const premier = elements[0] as AvecHandle | undefined;
+    if (!premier?.getAsFileSystemHandle || elements.some((i) => i.getAsFile()?.name.toLowerCase().endsWith('.zip'))) return false;
+    // Le handle doit être demandé pendant l'évènement de dépôt.
+    void premier.getAsFileSystemHandle().then((h) => {
+      if (h?.kind === 'directory') {
+        setErreur(null);
+        setDossierDepose(h as FileSystemDirectoryHandle);
+      } else setErreur('Déposez ici un dossier de projet (« 2026-XXX_NomProjet ») ou un paquet .zip.');
+    });
+    return true;
+  }
+
   const ouvrirRecent = (p: ProjetConnu) =>
     executer(async () => {
       const handle = p.handle ?? (await dossierProjetAppareil(p.dossier));
@@ -165,6 +193,25 @@ export function Accueil({ surNouveau, surDiagnostic, surReglagesTransit, surOuve
       )}
       {erreur && <Message type="erreur">{erreur}</Message>}
 
+      {dossierDepose && (
+        <Message type="info">
+          Dossier déposé : « {dossierDepose.name} ».{' '}
+          <button className="principal petit" disabled={occupe} onClick={() => void ouvrirDossierDepose(dossierDepose)}>
+            Ouvrir ce projet
+          </button>{' '}
+          <button className="petit" onClick={() => setDossierDepose(null)}>
+            Annuler
+          </button>
+        </Message>
+      )}
+      <ZoneDepot
+        accept=".zip,application/zip"
+        texte={surPC ? 'Déposez un dossier de projet ou un paquet .zip' : 'Déposez le paquet .zip ici'}
+        desactive={occupe}
+        surDepotBrut={depotBrut}
+        surRefus={setErreur}
+        surFichiers={([f]) => void importerPaquet(f)}
+      >
       <section className="actions-accueil">
         <button className="principal grand" onClick={surNouveau} disabled={occupe}>
           + Nouveau projet
@@ -188,6 +235,8 @@ export function Accueil({ surNouveau, surDiagnostic, surReglagesTransit, surOuve
           />
         </label>
       </section>
+      {surPC && <IndiceDepot texte="Astuce : glissez-déposez ici un dossier de projet depuis l'Explorateur, ou un paquet .zip." />}
+      </ZoneDepot>
 
       <section className="carte">
         <h2>Projets récents</h2>

@@ -535,6 +535,23 @@ sans service extérieur) et s'ouvre par « Ouvrir ».
 
 **Visionneuse sur PC** (22/12/2026) : zoom à la molette de la souris, centré sur le pointeur (jusqu'à ×6).
 
+## A.6 octodecies Glisser-déposer des fichiers (PC, 22/12/2026)
+
+Partout où l'appli ouvre un fichier, on peut aussi le **glisser-déposer** depuis l'Explorateur Windows. Les boutons
+« Choisir… » restent : ils servent sur le téléphone, où le glisser-déposer n'existe pas, et la mention « ou glissez-déposez
+ici » y est cachée. Composant commun `src/ui/ZoneDepot.tsx` (filtrage comme l'attribut `accept`, testé).
+- **Accueil** : un paquet `.zip` (import), ou sur PC un **dossier de projet** (« 2026-XXX_NomProjet ») : l'appli demande
+  ensuite un clic sur « Ouvrir ce projet », car l'autorisation « Modifier les fichiers » exige un geste de l'utilisateur.
+- **Import des plans** : un ou plusieurs PDF.
+- **Échanges** : le paquet `.zip` du téléphone.
+- **Réglages SharePoint** : le fichier de réglages `.json` de la DSI.
+- **Écran du plan** :
+  - sur la **fiche d'un local** : photos et vidéos ajoutées après coup, rangées dans ce local (repère de l'étiquette du
+    local, comme « Vers le local » du panier) ;
+  - sur la **fiche d'un repère** : rangées sur ce repère ;
+  - sur l'onglet **Panier** : dans le panier à classer.
+- Les photos déposées suivent l'import habituel : compression, EXIF conservé, date de prise de vue lue dans l'EXIF.
+
 ## A.7 Fonctions prévues
 
 **Terrain (priorité absolue : 2 appuis maximum par photo)**

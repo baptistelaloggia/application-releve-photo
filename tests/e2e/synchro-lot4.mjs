@@ -177,8 +177,19 @@ try {
   );
   assert.equal(jpg.filter((l) => l.startsWith('_A-CLASSER/')).length, 1);
 
-  // Un second import du même paquet ne change rien.
-  await p.locator('section:has(h2:text("Échanges")) input[type=file]').setInputFiles(retour.chemin);
+  // Un second import du même paquet ne change rien. Il est glissé-déposé sur la carte des échanges (22/12/2026).
+  const deposer = async (cible, fichiers) => {
+    const dt = await p.evaluateHandle((fs) => {
+      const d = new DataTransfer();
+      for (const f of fs) d.items.add(new File([new Uint8Array(f.octets)], f.nom, { type: f.type }));
+      return d;
+    }, fichiers);
+    for (const ev of ['dragenter', 'dragover', 'drop']) await cible.dispatchEvent(ev, { dataTransfer: dt });
+  };
+  const { readFileSync } = await import('node:fs');
+  await deposer(p.locator('.zone-depot:has(h2:text("Échanges"))'), [
+    { nom: 'retour.zip', type: 'application/zip', octets: [...readFileSync(retour.chemin)] },
+  ]);
   await p.getByRole('button', { name: 'Rien de nouveau dans ce paquet' }).waitFor();
   await p.getByRole('button', { name: 'Annuler' }).click();
 
@@ -206,6 +217,37 @@ try {
   console.log(`Rapport de visite : ${pdf.getPageCount()} pages, ${(octets.length / 1024).toFixed(0)} Ko`);
   await p.keyboard.press('Escape');
   await rapport.waitFor({ state: 'detached' });
+
+  // Glisser-déposer de photos sur la fiche d'un local (PC) : rangées dans ce local.
+  await p.locator('.lien-niveau:has-text("R+1")').click();
+  await p.locator('.marqueur .marqueur-libelle', { hasText: 'LOCAL CTA' }).click();
+  const fiche = p.locator('.zone-depot:has(form.fiche-local)');
+  await fiche.waitFor();
+  const jpeg = async (couleur) =>
+    p.evaluate(async (couleur) => {
+      const c = document.createElement('canvas');
+      c.width = 640;
+      c.height = 480;
+      const x = c.getContext('2d');
+      x.fillStyle = couleur;
+      x.fillRect(0, 0, 640, 480);
+      x.fillStyle = '#fff';
+      x.fillRect(100, 100, 200, 150);
+      return [...new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9))).arrayBuffer())];
+    }, couleur);
+  await deposer(fiche, [
+    { nom: 'depot-1.jpg', type: 'image/jpeg', octets: await jpeg('#c00') },
+    { nom: 'depot-2.jpg', type: 'image/jpeg', octets: await jpeg('#00c') },
+    { nom: 'notes.txt', type: 'text/plain', octets: [104, 105] },
+  ]);
+  await p.getByText('2 fichiers ajoutés au local LOCAL CTA.').waitFor();
+  const arboCta = async () => (await arborescenceOpfs(p, `simule-parent-projets/${dossier}/01_PHOTOS`)).filter((l) => l.startsWith('01_R+1/R+1.LOCAL-CTA/') && l.endsWith('.jpg'));
+  for (let i = 0; i < 50 && (await arboCta()).length < 2; i++) await p.waitForTimeout(200);
+  assert.deepEqual(await arboCta(), [
+    `01_R+1/R+1.LOCAL-CTA/T04_R+1.LOCAL-CTA_P002_${jour}_01.jpg`,
+    `01_R+1/R+1.LOCAL-CTA/T04_R+1.LOCAL-CTA_P002_${jour}_02.jpg`,
+  ].sort());
+  console.log('Glisser-déposer : paquet .zip et 2 photos sur un local');
   assert.deepEqual([...pc.erreurs, ...tel.erreurs], []);
   console.log('OK : synchro');
 } finally {

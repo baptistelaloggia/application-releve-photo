@@ -1,3 +1,4 @@
+import { IndiceDepot, ZoneDepot } from './ZoneDepot';
 import { useEffect, useState } from 'react';
 import { controlerConfig, ecrireConfigTransit, lireConfigTransit, type ConfigTransit } from '../transit/config';
 import { adresseRetour, compteConnecte, deconnecter } from '../transit/connexion';
@@ -53,7 +54,21 @@ export function ReglagesTransit({ surRetour }: { surRetour: () => void }) {
     bibliotheque: c.bibliotheque.trim(),
   });
 
+  /** Fichier de réglages fourni par la DSI (bouton ou glisser-déposer). */
+  function lireReglages(f: File) {
+    void f.text().then((t) => {
+      try {
+        const j = JSON.parse(t) as Partial<ConfigTransit>;
+        setC({ ...VIDE, ...c, ...j, test: undefined });
+        setMessage({ type: 'info', texte: 'Réglages lus : vérifiez-les, puis « Enregistrer ».' });
+      } catch {
+        setMessage({ type: 'erreur', texte: "Ce fichier n'est pas un fichier de réglages valable." });
+      }
+    });
+  }
+
   return (
+    <ZoneDepot accept=".json,application/json" texte="Déposez le fichier de réglages .json ici" surRefus={(t) => setMessage({ type: 'erreur', texte: t })} surFichiers={([f]) => lireReglages(f)}>
     <section className="carte">
       <h1>Transit SharePoint</h1>
       <p>
@@ -74,19 +89,11 @@ export function ReglagesTransit({ surRetour }: { surRetour: () => void }) {
           onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
-            if (!f) return;
-            void f.text().then((t) => {
-              try {
-                const j = JSON.parse(t) as Partial<ConfigTransit>;
-                setC({ ...VIDE, ...c, ...j, test: undefined });
-                setMessage({ type: 'info', texte: 'Réglages lus : vérifiez-les, puis « Enregistrer ».' });
-              } catch {
-                setMessage({ type: 'erreur', texte: "Ce fichier n'est pas un fichier de réglages valable." });
-              }
-            });
+            if (f) lireReglages(f);
           }}
         />
       </label>
+      <IndiceDepot texte="ou glissez-déposez le fichier .json ici" />
 
       {problemes.length > 0 && (c.tenantId || c.clientId || c.siteUrl) && (
         <Message type="erreur">
@@ -172,5 +179,6 @@ export function ReglagesTransit({ surRetour }: { surRetour: () => void }) {
         </button>
       </div>
     </section>
+    </ZoneDepot>
   );
 }
