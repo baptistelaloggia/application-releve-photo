@@ -185,6 +185,27 @@ try {
   // Le serveur a bien tout : réouverture et contrôle du rangement.
   await p.getByRole('button', { name: 'Actualiser et vérifier' }).click();
   await p.getByText('Arborescence vérifiée : tout est en ordre.').waitFor();
+
+  // Rapport de visite en PDF (lot 7) : plan du niveau avec les repères, puis 3 photos par page.
+  await p.getByRole('button', { name: '📄 Rapport de visite (PDF)…' }).click();
+  const rapport = p.getByRole('dialog', { name: 'Rapport de visite' });
+  await rapport.getByRole('button', { name: 'Créer le rapport' }).click();
+  await rapport.getByText(`Rapport enregistré : 02_EXPORTS/T04_Rapport-visite_${jour}.pdf`).waitFor({ timeout: 120_000 });
+  const octets = await p.evaluate(async (chemin) => {
+    let d = await navigator.storage.getDirectory();
+    const parties = chemin.split('/');
+    for (const m of parties.slice(0, -1)) d = await d.getDirectoryHandle(m);
+    return [...new Uint8Array(await (await (await d.getFileHandle(parties.at(-1))).getFile()).arrayBuffer())];
+  }, `simule-parent-projets/${dossier}/02_EXPORTS/T04_Rapport-visite_${jour}.pdf`);
+  const { PDFDocument } = await import('pdf-lib');
+  const pdf = await PDFDocument.load(new Uint8Array(octets));
+  const classees = nouvelles - 1; // une photo reste au panier
+  // Garde + plan du R+1 + fiches (3 par page) + page des photos non classées.
+  assert.equal(pdf.getPageCount(), 1 + 1 + Math.ceil(classees / 3) + 1, `pages du rapport (${classees} photos classées)`);
+  if (process.env.RAPPORT_PDF) (await import('node:fs')).writeFileSync(process.env.RAPPORT_PDF, new Uint8Array(octets));
+  console.log(`Rapport de visite : ${pdf.getPageCount()} pages, ${(octets.length / 1024).toFixed(0)} Ko`);
+  await p.keyboard.press('Escape');
+  await rapport.waitFor({ state: 'detached' });
   assert.deepEqual([...pc.erreurs, ...tel.erreurs], []);
   console.log('OK : synchro');
 } finally {

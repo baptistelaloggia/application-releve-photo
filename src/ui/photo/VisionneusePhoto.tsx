@@ -85,6 +85,22 @@ export function VisionneusePhoto({ espace, photos: photosRecues, indexInitial, s
     const my = ((z.s - 1) * r.height) / 2;
     return { s: z.s, x: Math.max(-mx, Math.min(mx, z.x)), y: Math.max(-my, Math.min(my, z.y)) };
   }
+  // Molette de la souris (PC, 22/12/2026) : zoom centré sur le pointeur, jusqu'à ×6 ; la photo
+  // agrandie se déplace ensuite en la faisant glisser.
+  useEffect(() => {
+    const zone = zoneImage.current;
+    if (!zone) return;
+    const molette = (e: WheelEvent) => {
+      e.preventDefault();
+      const m = relatif(e.clientX, e.clientY);
+      setZoom((z) => {
+        const s = Math.max(1, Math.min(6, z.s * Math.exp(-e.deltaY * 0.0015)));
+        return borner({ s, x: m.x - ((m.x - z.x) * s) / z.s, y: m.y - ((m.y - z.y) * s) / z.s });
+      });
+    };
+    zone.addEventListener('wheel', molette, { passive: false });
+    return () => zone.removeEventListener('wheel', molette);
+  });
   function pincement() {
     const [a, b] = [...doigts.current.values()];
     return { d: Math.hypot(a.x - b.x, a.y - b.y), m: relatif((a.x + b.x) / 2, (a.y + b.y) / 2) };
