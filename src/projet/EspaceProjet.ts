@@ -1112,6 +1112,13 @@ export class EspaceProjet {
     return this.stockage.lireFichier(photo.fichier);
   }
 
+  /** Enregistre un document produit par l'appli (rapport…) dans 02_EXPORTS ; renvoie son chemin. */
+  async ecrireExport(nom: string, contenu: Blob): Promise<string> {
+    const chemin = `${DOSSIERS.exports}/${nom}`;
+    await this.stockage.ecrireFichier(chemin, contenu);
+    return chemin;
+  }
+
   async lireMiniature(photo: Photo): Promise<Blob> {
     return this.stockage.lireFichier(photo.miniature);
   }

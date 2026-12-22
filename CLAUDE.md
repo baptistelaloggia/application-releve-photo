@@ -108,7 +108,9 @@ Lot 0 Cadrage → 1 Socle → 2 Plans et locaux → 3 Terrain → 4 Synchro zip 
   visionneuse (`tournerPhoto`, `remplacerImage`, `tournerAnnotations`) ; mosaïque zoomable (− / +, Ctrl + molette).
   Copie des photos d'une visite dans la galerie du téléphone (téléchargements, téléphone seulement) : bouton 📲 de
   l'écran du projet, `src/ui/photo/CopieGalerie.tsx` (CONCEPTION §A.6 sexdecies, action volontaire).
-  Visionneuse sur PC : détails dans un bandeau à gauche, touche Suppr (confirmation, Entrée). Plan : étiquettes des
+  Rapport de visite PDF (lot 7, PC seulement, CONCEPTION §A.6 septendecies) : règles `src/domaine/rapport.ts`,
+  fabrication `src/export/rapportVisite.ts` (pdf.js + pdf-lib), écran `src/ui/RapportVisite.tsx`, rangé dans 02_EXPORTS.
+  Visionneuse sur PC : zoom à la molette, détails dans un bandeau à gauche, touche Suppr (confirmation, Entrée). Plan : étiquettes des
   locaux qui ont des photos en rouge.
   Détection des locaux : zones exclues (cartouche, légende) et style de référence des étiquettes (police, taille, casse).
   Détection d'après un exemple : encadré tracé sur le plan (`src/ui/plan/CadreSelection.tsx`, `styleDansCadre`) ;
@@ -124,7 +126,8 @@ Lot 0 Cadrage → 1 Socle → 2 Plans et locaux → 3 Terrain → 4 Synchro zip 
 - Toute écriture dans le dossier projet passe par `EspaceProjet` et l'interface `Stockage`, jamais directement.
 - `npm test` : tests unitaires. `npm run build && npm run build:test && npm run test:e2e` : parcours complet
   dans Chromium (dont `terrain-lot3.mjs` : 300 photos en mode avion, fausse caméra ; `NB_PHOTOS` pour réduire).
-  `synchro-lot4.mjs` : aller-retour PC ↔ téléphone par paquets (`NB_SYNCHRO` photos).
+  `synchro-lot4.mjs` : aller-retour PC ↔ téléphone par paquets (`NB_SYNCHRO` photos), puis rapport de visite PDF
+  (`RAPPORT_PDF=chemin` pour garder le PDF produit).
   `transit-lot5.mjs` : échanges par le transit, contre une imitation de Microsoft Graph (`tests/e2e/outils.mjs`).
   `suivi-lot6.mjs` : calque, avant / après, direction (même cadrage à 2 dates).
   `regroupement-panier.mjs` : regroupement et rattachement des photos importées.

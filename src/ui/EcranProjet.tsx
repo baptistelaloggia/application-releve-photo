@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useRetour } from './retour';
 import { MosaiquePhotos } from './photo/MosaiquePhotos';
 import { CopieGalerie } from './photo/CopieGalerie';
+import { RapportVisite } from './RapportVisite';
 import { normaliserCodeNiveau } from '../domaine/niveaux';
 import type { EspaceProjet } from '../projet/EspaceProjet';
 import type { ProjetConnu } from '../stockage/registre';
@@ -46,6 +47,8 @@ export function EcranProjet({ espace, connu, auteur, paquetInitial, surFermer }:
   const [mosaique, setMosaique] = useState(false);
   // Copie des photos d'une visite dans la galerie : téléphone seulement (§A.6 sexdecies).
   const [copie, setCopie] = useState(false);
+  // Rapport de visite en PDF : PC seulement (lot 7, §A.6 septendecies).
+  const [rapport, setRapport] = useState(false);
   useRetour(mosaique, () => setMosaique(false), 1);
   // Noms à mettre à jour : photos rangées sous l'ancien nommage (avec numéro de local), ou locaux
   // de même nom sur un plan (18/11/2026).
@@ -152,6 +155,12 @@ export function EcranProjet({ espace, connu, auteur, paquetInitial, surFermer }:
           </button>
         )}
         {copie && <CopieGalerie espace={espace} surFermer={() => setCopie(false)} />}
+        {espace.photos.length > 0 && choixDeDossierDisponible() && !rapport && (
+          <button className="bouton-mosaique" onClick={() => setRapport(true)}>
+            📄 Rapport de visite (PDF)…
+          </button>
+        )}
+        {rapport && <RapportVisite espace={espace} surFermer={() => setRapport(false)} />}
         <Journal lignes={journal} />
       </section>
 

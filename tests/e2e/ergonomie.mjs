@@ -161,6 +161,17 @@ try {
   assert.ok(infos.x < image.x && Math.abs(infos.height - 800) < 2 && Math.abs(image.height - 800) < 2, 'détails à gauche, photo sur toute la hauteur');
   await voile.locator('.photo-infos .poignee').evaluate((e) => e.click());
   await voile.locator('.photo-infos').waitFor({ state: 'detached' });
+  // Molette de la souris (PC) : zoom sur la photo, puis retour à la taille de l'écran.
+  // (Téléphone simulé : Playwright y change la molette en défilement tactile, d'où l'évènement envoyé directement.)
+  const molette = (deltaY) =>
+    voile.locator('.photo-image').evaluate((e, deltaY) => {
+      const r = e.getBoundingClientRect();
+      e.dispatchEvent(new WheelEvent('wheel', { deltaY, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, bubbles: true, cancelable: true }));
+    }, deltaY);
+  await molette(-600);
+  await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector('.photo-cadre')).transform).a > 1.5);
+  await molette(3000);
+  await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector('.photo-cadre')).transform).a === 1);
   await page.setViewportSize(tailleTel);
   // De nouveau, sans annuler : la suppression devient définitive au bout de 6 s.
   await glisser(200);

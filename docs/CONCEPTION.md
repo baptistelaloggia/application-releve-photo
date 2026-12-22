@@ -516,6 +516,25 @@ Une PWA ne peut pas écrire dans la galerie : seules les applis du Play Store le
 **Confidentialité :** la copie reste sur le téléphone. Si la sauvegarde Google Photos du dossier « Download » est activée
 sur le téléphone, les photos partiraient sur un compte Google : à éviter pour les photos des clients (§A.4).
 
+## A.6 septendecies Rapport de visite en PDF (lot 7, 22/12/2026)
+
+**Sur PC seulement**, écran du projet : « 📄 Rapport de visite (PDF)… », choix de la date de visite, puis « Créer le rapport ».
+Le PDF est rangé dans `02_EXPORTS/{Projet}_Rapport-visite_AAAA-MM-JJ.pdf` (fabriqué sur le PC avec pdf.js et pdf-lib,
+sans service extérieur) et s'ouvre par « Ouvrir ».
+- **Page de garde** : projet, affaire, date, auteurs des photos, nombre de photos (les vidéos sont seulement comptées),
+  niveaux visités.
+- **Par niveau** (ordre des niveaux) : le plan entier avec les repères photographiés ce jour-là (point et étiquette rouges ;
+  cercle rouge pour un repère posé sur l'étiquette d'un local), puis les fiches, **3 photos par page** :
+  bandeau « Niveau · Local · Repère » avec l'heure et l'auteur, extrait du plan centré sur le repère, photo (copie annotée
+  si elle existe), commentaire (3 lignes au plus).
+- Photos du panier : en fin de rapport, sans extrait de plan.
+- Règles pures et testées : `src/domaine/rapport.ts` ; fabrication : `src/export/rapportVisite.ts` ; écran `src/ui/RapportVisite.tsx`.
+- **Word** : non fabriqué par l'appli. Word ouvre et convertit un PDF (Fichier › Ouvrir) [À VÉRIFIER : fidélité de la mise
+  en page]. Un vrai .docx reste possible si le besoin est confirmé.
+- La liste Excel du lot 7 reste à faire.
+
+**Visionneuse sur PC** (22/12/2026) : zoom à la molette de la souris, centré sur le pointeur (jusqu'à ×6).
+
 ## A.7 Fonctions prévues
 
 **Terrain (priorité absolue : 2 appuis maximum par photo)**
@@ -565,7 +584,7 @@ sur le téléphone, les photos partiraient sur un compte Google : à éviter pou
 | 4. Synchro zip | Export et import `.zip`, rangement, contrôle des doublons | **Première version utilisable de bout en bout** (**réalisé le 13/11/2026**, validé en test automatique ; essai réel à faire) |
 | 5. SharePoint transit | MSAL, envoi depuis le téléphone, collecte par le PC puis purge | Deux personnes sur un même projet (**développé le 16/11/2026**, testé contre une imitation de Graph ; **en attente de la DSI** pour l'essai réel) |
 | 6. Suivi dans le temps | Transparence, frise, avant/après, direction | Même cadrage à 2 dates (**réalisé le 19/11/2026**, validé en test automatique `suivi-lot6.mjs` ; essai sur téléphone à faire) |
-| 7. Exports | Rapport PDF, liste Excel | Livrable d'audit |
+| 7. Exports | Rapport PDF (fait le 22/12/2026, §A.6 septendecies), liste Excel | Livrable d'audit |
 
 Les lots 1 à 4 ne dépendent pas de la DSI.
 
