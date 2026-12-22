@@ -534,3 +534,10 @@ html, body { overscroll-behavior: none; }
   .voile-photo.epure.details .photo-image { height: 100%; }
 }
 .bloc-alerte { display: block; margin-top: 6px; color: var(--erreur); }
+/* Glisser-déposer de fichiers (PC, 22/12/2026). */
+.zone-depot { position: relative; }
+.zone-depot-voile { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+  border: 3px dashed var(--accent); border-radius: 10px; background: rgb(31 78 121 / 0.12); pointer-events: none; }
+.zone-depot-voile span { background: var(--accent); color: var(--accent-texte); padding: 8px 16px; border-radius: 20px; font-weight: 600; }
+.indice-depot { margin-left: 8px; }
+@media (pointer: coarse) { .indice-depot { display: none; } }

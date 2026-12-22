@@ -1,3 +1,4 @@
+import { IndiceDepot, ZoneDepot } from './ZoneDepot';
 import { useState } from 'react';
 import { devinerNiveau, devinerNiveauPage, normaliserCodeNiveau } from '../domaine/niveaux';
 import { devinerIndice, normaliserIndice } from '../domaine/nommage';
@@ -40,7 +41,7 @@ export function ImportPlans({ espace, auteur, occupe, executer }: Props) {
   const [sources, setSources] = useState<Source[]>([]);
   const [lignes, setLignes] = useState<Ligne[]>([]);
 
-  async function ajouterFichiers(fichiers: FileList | null) {
+  async function ajouterFichiers(fichiers: FileList | File[] | null) {
     if (!fichiers) return;
     for (const fichier of [...fichiers]) {
       const cle = crypto.randomUUID();
@@ -135,6 +136,7 @@ export function ImportPlans({ espace, auteur, occupe, executer }: Props) {
     });
 
   return (
+    <ZoneDepot accept="application/pdf,.pdf" multiple texte="Déposez les plans PDF ici" surFichiers={(f) => void ajouterFichiers(f)}>
     <section className="carte">
       <h2>Importer des plans PDF</h2>
       <p className="discret">
@@ -154,6 +156,7 @@ export function ImportPlans({ espace, auteur, occupe, executer }: Props) {
           }}
         />
       </label>
+      <IndiceDepot texte="ou glissez-déposez les PDF ici" />
 
       {sources.map((s) => (
         <div key={s.cle} className="source-pdf">
@@ -270,5 +273,6 @@ export function ImportPlans({ espace, auteur, occupe, executer }: Props) {
         </>
       )}
     </section>
+    </ZoneDepot>
   );
 }
